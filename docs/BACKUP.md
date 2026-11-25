@@ -22,7 +22,7 @@ Cómo está protegida la información (sin que tengas que hacer nada):
 npm run backup
 ```
 Crea `backups\maxirepuestos-AAAA-MM-DDTHH-MM-SS.db` y conserva las últimas 30 copias AUTOMÁTICAS
-(cambia el número con `BACKUP_KEEP` en `.env`; las manuales y las «antes de restaurar» no se borran).
+(cambia el número con `BACKUP_KEEP` en `.env`, un número entero desde 1; si el valor no es válido avisa y conserva 30. Nunca borra la copia que acaba de crear, y las manuales y las «antes de restaurar» no se borran).
 
 ## Cambiar dónde se guardan
 En `.env` define `BACKUP_DIR`, por ejemplo una carpeta de un disco externo o sincronizada con la nube:

@@ -19,6 +19,40 @@ export function backupKindOf(name: string): BackupKind {
   return 'AUTO';
 }
 
+/**
+ * The file name of a new copy. With milliseconds, so two copies made in the same second (the daily task and a manual one)
+ * never get the same name. '' = automatic copy.
+ */
+export const backupFileName = (suffix: '' | '-manual' | '-antes-de-restaurar' = '', now: Date = new Date()): string =>
+  `maxirepuestos-${now.toISOString().replace(/[:.]/g, '-').slice(0, 23)}${suffix}.db`;
+
+/** How many AUTOMATIC copies the daily backup keeps when BACKUP_KEEP is missing or invalid. */
+export const DEFAULT_BACKUP_KEEP = 30;
+
+/**
+ * BACKUP_KEEP from .env must be a whole number >= 1. Anything else (0, text, decimals, negative) falls back to the default
+ * and is reported as invalid: a typo must never mean "delete every copy". Empty/missing = the default (valid).
+ */
+export function parseBackupKeep(raw: string | undefined): { keep: number; valid: boolean } {
+  if (raw === undefined || raw.trim() === '') return { keep: DEFAULT_BACKUP_KEEP, valid: true };
+  const value = Number(raw.trim());
+  return Number.isInteger(value) && value >= 1 ? { keep: value, valid: true } : { keep: DEFAULT_BACKUP_KEEP, valid: false };
+}
+
+/**
+ * The AUTOMATIC copies to delete after a daily backup: all but the newest `keep`, and NEVER the one just created.
+ * Manual copies and the "antes de restaurar" ones are never deleted automatically (nor other files in the folder).
+ */
+export function autoBackupsToDelete(names: readonly string[], keep: number, justCreated: string): string[] {
+  const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_BACKUP_KEEP;
+  return names
+    .filter((name) => BACKUP_NAME_PATTERN.test(name) && backupKindOf(name) === 'AUTO')
+    .sort()
+    .reverse() // the names carry the date: newest first
+    .slice(safeKeep)
+    .filter((name) => name !== justCreated);
+}
+
 /** The word the person types to confirm a restore (it replaces ALL the current data). */
 export const RESTORE_CONFIRM_WORD = 'RESTAURAR';
 

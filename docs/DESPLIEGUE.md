@@ -96,6 +96,6 @@ Solo tiene sentido cuando existan usuarios y contraseñas. Requiere un servidor 
 | `PORT` | Puerto de la app (por defecto 3000). |
 | `DATABASE_URL` | Ruta de la base de datos SQLite. |
 | `CORS_ORIGINS` | Orígenes permitidos (solo hace falta en desarrollo: `http://localhost:5173`). |
-| `BACKUP_DIR` / `BACKUP_KEEP` | Carpeta de los backups y cuántos conservar (30 por defecto). |
+| `BACKUP_DIR` / `BACKUP_KEEP` | Carpeta de los backups y cuántas copias automáticas conservar (entero desde 1; 30 por defecto o si el valor no es válido). |
 | `WEB_DIST` | Carpeta de la web compilada (por defecto `apps/web/dist`). |
 | `TZ` | Zona horaria (`America/Bogota`). |

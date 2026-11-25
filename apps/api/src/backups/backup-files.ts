@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { BACKUP_NAME_PATTERN, backupKindOf, type BackupKind } from '@maxi/shared';
+import { BACKUP_NAME_PATTERN, backupFileName, backupKindOf, type BackupKind } from '@maxi/shared';
 
 /** The project root (the folder that has "apps" and "package.json"), so paths do not depend on where the process was started. */
 const ROOT = findRoot(__dirname);
@@ -61,9 +61,7 @@ export function backupPath(name: string): string | null {
   return existsSync(path) ? path : null;
 }
 
-export const newBackupName = (suffix: '' | '-manual' | '-antes-de-restaurar'): string =>
-  // With milliseconds: two copies made in the same second never get the same name.
-  `maxirepuestos-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)}${suffix}.db`;
+export const newBackupName = (suffix: '' | '-manual' | '-antes-de-restaurar'): string => backupFileName(suffix);
 
 /**
  * Checks that a file really is a sound copy of THIS app's database before restoring it: SQLite says it is healthy and it has the
