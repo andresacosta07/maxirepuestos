@@ -12,12 +12,13 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist "apps\web\dist\index.html" goto :build
-if not exist "apps\api\dist\main.js" goto :build
+rem Compila si falta la version compilada o si el codigo cambio desde la ultima compilacion (por ejemplo tras actualizar).
+node scripts\build-check.mjs
+if errorlevel 1 goto :build
 goto :migrate
 
 :build
-echo Compilando la aplicacion (solo la primera vez o despues de actualizar)...
+echo Compilando la aplicacion (la primera vez o porque el codigo cambio; tarda un par de minutos)...
 call npm run build
 if errorlevel 1 goto :error
 

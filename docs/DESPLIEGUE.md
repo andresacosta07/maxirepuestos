@@ -22,7 +22,7 @@ npm run db:seed             # una sola vez: categorías y regla de precios inici
 
 Para arrancarla, **doble clic en `scripts\start.bat`**. La ventana muestra las direcciones para abrirla y debe quedar abierta mientras se use. Para detenerla: `Ctrl+C`.
 
-`start.bat` también aplica automáticamente las actualizaciones de la base de datos pendientes y compila la primera vez.
+`start.bat` también aplica automáticamente las actualizaciones de la base de datos pendientes y compila la primera vez y cada vez que el código cambia.
 
 ### Primer arranque: crear al administrador
 
@@ -72,8 +72,7 @@ Nadie más puede entrar, porque la app nunca queda publicada en internet.
 
 1. Haz un backup: `npm run backup`.
 2. Detén la app (`Ctrl+C`), copia/actualiza los archivos del proyecto y ejecuta `npm install` si cambiaron dependencias.
-3. Ejecuta `npm test` (todo debe pasar) y luego `scripts\start.bat`: compila si hace falta, aplica las migraciones y arranca.
-   (Si actualizaste el código y la app no muestra los cambios, ejecuta `npm run build` y vuelve a arrancar.)
+3. Ejecuta `npm test` (todo debe pasar) y luego `scripts\start.bat`: **detecta solo que el código cambió y vuelve a compilar** (compara el contenido de los archivos con el de la última compilación, así que también sirve si copiaste los archivos desde otro PC), aplica las migraciones y arranca.
 
 ## 7. Mover la app a otro PC
 
