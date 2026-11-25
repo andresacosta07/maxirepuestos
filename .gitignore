@@ -1,0 +1,35 @@
+# Dependencias y compilados (se regeneran con npm install / npm run build)
+node_modules/
+dist/
+dist-test/
+.turbo/
+.vite/
+*.tsbuildinfo
+
+# Secretos: el .env tiene el AUTH_SECRET (protege los PIN). NUNCA se sube.
+.env
+.env.*
+!.env.example
+
+# Datos del negocio: la base de datos, sus archivos auxiliares y las copias.
+data/
+backups/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Excel reales del negocio (costos, proveedores). Solo viven en este PC.
+docs/*.xls
+docs/*.xlsx
+docs/*.xlsm
+docs/~$*
+
+# Registros
+logs/
+*.log
+
+# Configuración local de cada equipo y de las herramientas
+.claude/settings.local.json
+.vscode/
+.playwright-mcp/

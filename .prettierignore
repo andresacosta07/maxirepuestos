@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+backups
+.claude
+.vscode
+package-lock.json
+apps/api/prisma/migrations
+Img
+Docs
+*.md
+dist-test

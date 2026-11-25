@@ -1,0 +1,56 @@
+# Backups de Maxi Repuestos
+
+La base de datos es un solo archivo: `data/maxirepuestos.db`.
+
+## Desde la app (lo más fácil)
+**Configuración › Copias de seguridad** (solo administradores):
+- **Crear copia ahora**: copia completa en segundos, aunque la app esté en uso. Hazla antes de cargar un Excel, de cambios grandes o de cerrar el mes. Las copias manuales nunca se borran solas.
+- **Descargar**: baja el archivo para guardarlo en una USB o en la nube (fuera de este PC).
+- **Restaurar**: escribe RESTAURAR para confirmar. Se pierde lo registrado después de la fecha de la copia; antes se guarda sola una copia «Antes de restaurar» (para deshacerlo, restaura esa). La app se reinicia sola y todos vuelven a iniciar sesión. Solo funciona si el sistema se inició con `scripts\start.bat` (o `npm run start`).
+
+## Revisar que la información esté bien
+En la misma pantalla, **Revisar ahora** comprueba (sin cambiar nada): que el archivo esté sano, que nada apunte a datos que no existen, que el stock de cada producto cuadre con su kardex, que no haya stock negativo, que cada venta y cada factura sumen bien, que las reglas de protección estén activas y que haya copias recientes y fuera del disco. Hazlo una vez por semana o antes de cerrar el mes.
+
+Cómo está protegida la información (sin que tengas que hacer nada):
+- Cada cambio se guarda en el disco al confirmarse (modo WAL + escritura completa): un corte de luz no daña el archivo ni pierde una venta ya registrada.
+- Todo lo que cambia el stock, el dinero o los precios ocurre en una sola transacción: o se guarda completo o no se guarda nada.
+- El kardex, la auditoría y el historial de precios no se pueden borrar ni editar (reglas en la base de datos); las ventas y facturas no se borran, se anulan.
+- Cada copia manual se revisa apenas se crea.
+
+## Hacer un backup ahora (por comandos)
+```powershell
+npm run backup
+```
+Crea `backups\maxirepuestos-AAAA-MM-DDTHH-MM-SS.db` y conserva las últimas 30 copias AUTOMÁTICAS
+(cambia el número con `BACKUP_KEEP` en `.env`; las manuales y las «antes de restaurar» no se borran).
+
+## Cambiar dónde se guardan
+En `.env` define `BACKUP_DIR`, por ejemplo una carpeta de un disco externo o sincronizada con la nube:
+```
+BACKUP_DIR=D:\Respaldos\MaxiRepuestos
+```
+Recomendación: guarda las copias en un disco DISTINTO al del equipo, o en una carpeta sincronizada.
+
+## Agendar un backup diario (Programador de tareas de Windows)
+Lo más simple: `powershell -ExecutionPolicy Bypass -File scripts\schedule-backup.ps1` (agrega `-At 08:00pm` para cambiar la hora y `-Remove` para quitarlo).
+O a mano, ejecutando una sola vez en PowerShell:
+```powershell
+$accion = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-ExecutionPolicy Bypass -File `"C:\Users\andre\Documents\Desarrollos\App_Maxirepuesto\scripts\backup.ps1`""
+$disparador = New-ScheduledTaskTrigger -Daily -At 11:30pm
+Register-ScheduledTask -TaskName "MaxiRepuestos Backup" -Action $accion -Trigger $disparador
+```
+Para quitarlo: `Unregister-ScheduledTask -TaskName "MaxiRepuestos Backup" -Confirm:$false`
+
+## Restaurar por comandos (si la app no arranca)
+1. Detén la app (`Ctrl+C` en la ventana de `start.bat`).
+2. Ejecuta:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\maxirepuestos-AAAA-MM-DDTHH-MM-SS.db
+```
+3. Inicia la app de nuevo (`npm run dev`). La base actual se guarda antes como `maxirepuestos.db.antes-de-restaurar-...`.
+
+## Probar que el backup sirve
+Haz un backup, restáuralo (con la API detenida), inicia la app y comprueba que ves tus productos. Un backup que nunca se probó no es un backup.
+
+## Importante: guarda también el archivo .env
+Los PIN de los usuarios solo funcionan con el `AUTH_SECRET` que está en `.env` (no en la base de datos). Si restauras un backup en otro PC, copia también ese `.env`; con otro secreto nadie podría entrar con su PIN actual (un administrador tendría que restablecerlos, y si no queda ninguno hay que volver a crear la cuenta). Guarda una copia del `.env` en un lugar privado, **nunca** en un sitio público ni en git.

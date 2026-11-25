@@ -1,0 +1,98 @@
+# Despliegue: instalar y usar MAXIREPUESTOS
+
+La app es **un solo programa** (la API, que también muestra la web) y **un archivo de base de datos** (`data/maxirepuestos.db`). Por eso basta un computador encendido que la ejecute; los demás equipos solo abren el navegador.
+
+> **Seguridad:** la app pide usuario y PIN, pero un PIN corto es una protección modesta. Úsala dentro de tu red local o de una red privada (Tailscale). **No la expongas a internet** sin HTTPS.
+
+## 1. Instalarla en el PC del taller (el «servidor»)
+
+Requisitos: Windows, [Node.js 22 LTS o superior](https://nodejs.org) y el proyecto copiado en una carpeta (por ejemplo `C:\MaxiRepuestos`).
+
+En PowerShell, dentro de la carpeta del proyecto:
+
+```powershell
+npm install                 # una sola vez
+copy .env.example .env      # una sola vez; revisa los valores
+npm run build               # compila la aplicación
+npm run db:deploy -w @maxi/api   # crea la base de datos
+npm run db:seed             # una sola vez: categorías y regla de precios iniciales
+```
+
+`start.bat` (y `scripts\ensure-env.ps1`) generan solos el `AUTH_SECRET` del `.env`: es el secreto que protege los PIN. **No lo compartas, no lo subas a git y no lo cambies** (si se cambia, nadie podría entrar con su PIN actual y un administrador tendría que restablecerlos). Guarda una copia del `.env` junto con tus respaldos.
+
+Para arrancarla, **doble clic en `scripts\start.bat`**. La ventana muestra las direcciones para abrirla y debe quedar abierta mientras se use. Para detenerla: `Ctrl+C`.
+
+`start.bat` también aplica automáticamente las actualizaciones de la base de datos pendientes y compila la primera vez.
+
+### Primer arranque: crear al administrador
+
+La primera vez que abras la app (en el navegador) verás la pantalla **«Bienvenido»**: escribe tu nombre, un usuario (letras minúsculas o números) y un PIN de 4 a 6 números (no sirven 1234 ni 1111). **Hazlo tú, justo al instalar**, antes de que otra persona abra la dirección. Después entra a *Configuración › Usuarios* para crear a los demás:
+
+- **Administrador:** puede todo.
+- **Vendedor:** solo entra al módulo de Ventas.
+
+Si alguien olvida su PIN, un administrador se lo restablece en *Configuración › Usuarios › Restablecer PIN*. Tras 5 PIN equivocados seguidos, la cuenta se bloquea 10 minutos (el administrador también puede desbloquearla restableciendo el PIN). Si se pierde la cuenta de **todos** los administradores, hay que restaurar un backup.
+
+## 2. Abrirla desde otros equipos del taller (misma red Wi-Fi o cable)
+
+1. En el PC servidor, `start.bat` imprime algo como `http://192.168.1.20:3000`.
+2. Desde el celular u otro PC conectado a la misma red, abre esa dirección en el navegador.
+3. Si no abre, es el firewall de Windows. Ejecuta **una vez** PowerShell **como administrador** y corre:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\allow-lan-access.ps1
+   ```
+   Solo abre el puerto en redes marcadas como **Privada** (casa/taller), nunca en redes públicas. Para quitarlo: agrega `-Remove`.
+
+Consejo: en el router, reserva una IP fija para el PC servidor (o pide a quien administre la red que lo haga) para que la dirección no cambie.
+
+## 3. Que arranque sola al encender el PC
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+```
+La app arranca cuando se inicia sesión en ese usuario de Windows. Para quitarlo: agrega `-Remove`.
+
+## 4. Backup diario automático
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\schedule-backup.ps1          # todos los días 11:30 pm
+powershell -ExecutionPolicy Bypass -File scripts\schedule-backup.ps1 -At 08:00pm
+```
+Si el PC estaba apagado a esa hora, el backup se hace al encenderlo. Más detalle (carpeta de destino, restaurar) en [BACKUP.md](BACKUP.md). **Recomendado:** apunta `BACKUP_DIR` del `.env` a una carpeta sincronizada (OneDrive, Google Drive) o a otro disco, para no perder datos si el PC se daña.
+
+## 5. Verla desde tu casa (sin exponerla a internet)
+
+Usa **Tailscale** (gratis para uso personal): una red privada entre tus dispositivos.
+1. Instala Tailscale en el PC del taller y en el equipo (PC o celular) desde donde quieras entrar, con la misma cuenta.
+2. Desde casa abre `http://<IP-de-Tailscale-del-PC-del-taller>:3000` (Tailscale la muestra).
+
+Nadie más puede entrar, porque la app nunca queda publicada en internet.
+
+## 6. Actualizar a una versión nueva
+
+1. Haz un backup: `npm run backup`.
+2. Detén la app (`Ctrl+C`), copia/actualiza los archivos del proyecto y ejecuta `npm install` si cambiaron dependencias.
+3. Ejecuta `npm test` (todo debe pasar) y luego `scripts\start.bat`: compila si hace falta, aplica las migraciones y arranca.
+   (Si actualizaste el código y la app no muestra los cambios, ejecuta `npm run build` y vuelve a arrancar.)
+
+## 7. Mover la app a otro PC
+
+1. En el PC viejo: `npm run backup` y copia el proyecto (sin `node_modules`) y el archivo de `backups\`.
+2. En el PC nuevo: instala Node, copia el proyecto, `npm install`, `copy .env.example .env`, `npm run build`.
+3. Restaura el backup con la app detenida: `powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\<archivo>.db`.
+4. Arranca con `scripts\start.bat`. Deja **un solo** PC como principal para no tener dos bases distintas.
+
+## 8. Nube (más adelante)
+
+Solo tiene sentido cuando existan usuarios y contraseñas. Requiere un servidor pequeño con **disco persistente** (SQLite es un archivo), HTTPS y backups automáticos; cuesta del orden de 4 a 6 USD al mes (verifica precios actuales). Los planes «gratis» que borran el disco al reiniciar **perderían la base de datos**.
+
+## Configuración (`.env`)
+
+| Variable | Para qué |
+|---|---|
+| `PORT` | Puerto de la app (por defecto 3000). |
+| `DATABASE_URL` | Ruta de la base de datos SQLite. |
+| `CORS_ORIGINS` | Orígenes permitidos (solo hace falta en desarrollo: `http://localhost:5173`). |
+| `BACKUP_DIR` / `BACKUP_KEEP` | Carpeta de los backups y cuántos conservar (30 por defecto). |
+| `WEB_DIST` | Carpeta de la web compilada (por defecto `apps/web/dist`). |
+| `TZ` | Zona horaria (`America/Bogota`). |

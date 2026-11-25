@@ -1,0 +1,86 @@
+# MAXIREPUESTOS
+
+Sistema de gestión para un almacén y taller de repuestos de suspensión: inventario, reabastecimiento (pedidos a proveedores) y, más adelante, ventas y cierre de caja. Funciona en el navegador, en una sola bodega y en una red local de confianza.
+
+> Las reglas de negocio y las convenciones de código están en [CLAUDE.md](CLAUDE.md) (es la referencia principal).
+
+## Qué incluye hoy
+
+| Módulo            | Qué hace                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Inventario**    | Productos con SKU automático, stock por kardex (nunca negativo), estados (agotado / stock bajo / faltan N / disponible), precio calculado con una sola regla, importar y exportar Excel.          |
+| **Pedidos**       | Productos por pedir agrupados por proveedor, borrador del pedido, solicitud lista para enviar (WhatsApp, correo, PDF), recepción con cantidades reales, productos que no llegaron o llegaron de más. |
+| **Historial**     | Movimientos de stock y cambios de precio de todo el inventario.                                                                                                                                  |
+| **Configuración** | Reglas de precio (IVA, redondeo, utilidad general y por categoría, descuento por proveedor) y las listas: categorías, proveedores, marcas, posiciones, lados y ubicaciones.                      |
+
+## Cómo se ejecuta (Windows)
+
+Requisitos: Node 22 LTS o superior y `npm`.
+
+```powershell
+npm install            # solo la primera vez
+copy .env.example .env # solo la primera vez; ajusta lo que necesites
+npm run db:deploy -w @maxi/api   # crea/actualiza la base de datos (migraciones)
+npm run db:seed        # solo la primera vez: usuario local y categorías
+npm run dev            # API en http://localhost:3000 y web en http://localhost:5173
+```
+
+Para detenerla: `Ctrl+C` en esa terminal.
+
+**Uso diario (producción, un solo puerto):** doble clic en `scripts\start.bat` y abre la dirección que muestra. Guía completa en [Docs/DESPLIEGUE.md](Docs/DESPLIEGUE.md).
+
+## Comandos
+
+| Comando                          | Para qué                                                                                                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                    | Desarrollo: API + web con recarga automática.                                                                                                                                                         |
+| `npm run build`                  | Compila shared, API y web.                                                                                                                                                                            |
+| `npm run start`                  | Arranca la API compilada (sirve también la web).                                                                                                                                                      |
+| `npm test`                       | Todas las pruebas: reglas compartidas, API completa con base de datos temporal (stock, productos, listas, pedidos, importación, precios, auditoría) y funciones de la web. No tocan tu base de datos. |
+| `npm run lint`                   | ESLint: busca errores y malas prácticas (`lint:fix` arregla lo automático).                                                                                                                           |
+| `npm run format`                 | Prettier: deja todo el código con el mismo estilo (`format:check` solo revisa).                                                                                                                       |
+| `npm run db:migrate`             | Crea una migración nueva (desarrollo).                                                                                                                                                                |
+| `npm run db:deploy -w @maxi/api` | Aplica las migraciones pendientes (con la app detenida).                                                                                                                                              |
+| `npm run db:seed`                | Datos iniciales (idempotente).                                                                                                                                                                        |
+| `npm run backup`                 | Copia de seguridad de la base de datos.                                                                                                                                                               |
+
+## Estructura
+
+```
+apps/api         NestJS + Prisma + SQLite (data/maxirepuestos.db); pruebas en apps/api/test
+apps/web         React + Vite + Tailwind + TanStack Query
+packages/shared  Zod, tipos y motor de precios, compartidos por API y web
+scripts          start.bat, backup, restore, red local, inicio automático
+Docs             DESPLIEGUE.md, BACKUP.md, IMPORTACION.md, Excel de referencia
+Img              logos
+```
+
+Las reglas de negocio (stock, precios, pedidos) viven en `packages/shared` y en los servicios de la API; la web solo las muestra. **La API es la autoridad**: valida todo con Zod aunque la web ya lo valide.
+
+## Documentación
+
+- [Docs/IMPORTACION.md](Docs/IMPORTACION.md) — cómo cargar productos desde Excel.
+- [Docs/DESPLIEGUE.md](Docs/DESPLIEGUE.md) — instalarla en el PC del taller, abrirla desde otros equipos y desde casa, actualizar.
+- [Docs/BACKUP.md](Docs/BACKUP.md) — respaldos, agendarlos y restaurar.
+- [CLAUDE.md](CLAUDE.md) — reglas de dominio, convenciones, seguridad y decisiones.
+
+## Seguridad (importante)
+
+Cada persona entra con su **usuario y un PIN** de 4 a 6 números. Hay dos roles: **Administrador** (todo) y **Vendedor** (solo Ventas). Los PIN se guardan cifrados con un secreto del servidor (`AUTH_SECRET` en `.env`, que se genera solo), tras 5 intentos fallidos el usuario se bloquea 10 minutos, y toda acción queda firmada en la auditoría.
+
+La primera vez que se abre la app pide crear al **primer administrador** (hazlo justo al instalar). Los demás usuarios los crea ese administrador en Configuración › Usuarios.
+
+Aunque ya hay inicio de sesión, un PIN corto es una protección modesta: úsala en tu red local o con Tailscale y **no la expongas a internet** sin HTTPS. Detalle técnico en [CLAUDE.md](CLAUDE.md).
+
+## Estado del proyecto
+
+Hecho y aprobado por el dueño (2026-11-24): base y datos, motor de precios con una sola regla, inventario (API y web), importación de Excel, reabastecimiento y pedidos, configuración y listas, historial global. Arranque de producción (un solo puerto, `start.bat`, backup agendado) y pruebas automáticas de la API y de la web: hechos, pendientes de aprobación.
+
+Usuarios con PIN y roles (administrador y vendedor): hecho, pendiente de aprobación.
+
+Ventas fase 4A (armar y registrar la venta: repuestos, repuestos de segunda y mano de obra 50/50, pagos por cuenta y crédito): hecha y aprobada. Fase 4B (historial con búsqueda, abonos a crédito y anulación por el administrador): hecha y aprobada. Fase 4C (comprobante de venta con vista previa, PDF opcional que no se guarda y envío por WhatsApp): hecha y aprobada. Fase 5 (cierre de caja diario con descuadre acumulado, ventas por Mercado Libre con comisión, cuentas por pagar con capacidad de pago y cierre de mes con el reparto de la utilidad): hecha; el dueño la prueba completa al final.
+
+Pendiente, en orden:
+
+1. Carga del Excel real de inventario (al final, con los proveedores ya creados).
+2. Git y GitHub (cuando la app esté finalizada).

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { startTestApp, type TestApp } from './helpers/test-app';
+
+describe('la API arranca con una base de datos limpia', () => {
+  let app: TestApp;
+  before(async () => {
+    app = await startTestApp();
+  });
+  after(async () => {
+    await app.close();
+  });
+
+  it('responde al health check', async () => {
+    const res = await app.request('GET', '/health');
+    assert.equal(res.status, 200);
+  });
+
+  it('las migraciones dejan las posiciones y lados por defecto', async () => {
+    const positions = await app.request<Array<{ name: string }>>('GET', '/catalogs/positions');
+    assert.ok(positions.body.some((p) => p.name === 'DELANTERA'));
+    const sides = await app.request<Array<{ name: string }>>('GET', '/catalogs/sides');
+    assert.deepEqual(sides.body.map((s) => s.name).sort(), ['DER', 'IZQ', 'IZQ/DER']);
+  });
+});

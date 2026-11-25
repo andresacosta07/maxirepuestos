@@ -1,0 +1,85 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import {
+  priceCheckSchema,
+  saleCreateSchema,
+  saleListQuerySchema,
+  salePaymentCreateSchema,
+  saleVoidSchema,
+  type PriceCheckInput,
+  type SaleCreateInput,
+  type SaleListQuery,
+  type SalePaymentCreateInput,
+  type SaleVoidInput,
+} from '@maxi/shared';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { Roles } from '../auth/decorators';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { SalesService } from './sales.service';
+
+const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
+
+/** Sales are for the salesperson and the administrator. Responses never include the cost of a part. */
+@Roles('ADMIN', 'VENDEDOR')
+@Controller('sales')
+export class SalesController {
+  constructor(private readonly sales: SalesService) {}
+
+  @Get('options')
+  options() {
+    return this.sales.options();
+  }
+
+  @Get()
+  list(@Query(new ZodValidationPipe(saleListQuerySchema)) query: SaleListQuery) {
+    return this.sales.list(query);
+  }
+
+  @HttpCode(200)
+  @Post('price-check')
+  priceCheck(@Body(new ZodValidationPipe(priceCheckSchema)) body: PriceCheckInput) {
+    return this.sales.priceCheck(body);
+  }
+
+  @Post()
+  create(@Body(new ZodValidationPipe(saleCreateSchema)) body: SaleCreateInput, @Req() req: Request) {
+    return this.sales.create(body, req.ip);
+  }
+
+  @Get(':id')
+  detail(@Param('id', idPipe) id: string) {
+    return this.sales.read(id);
+  }
+
+  /** Real profit of the sale (with the cost saved on its lines): administrator only. */
+  @Roles('ADMIN')
+  @Get(':id/profit')
+  profit(@Param('id', idPipe) id: string) {
+    return this.sales.profit(id);
+  }
+
+  /** The receipt PDF, generated on demand (not stored). ?download=1 saves it instead of showing it. */
+  @Get(':id/receipt.pdf')
+  async receipt(@Param('id', idPipe) id: string, @Query('download') download: string | undefined, @Res({ passthrough: true }) res: Response) {
+    const { file, filename } = await this.sales.receiptPdf(id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    });
+    return new StreamableFile(file);
+  }
+
+  @Post(':id/payments')
+  addPayment(@Param('id', idPipe) id: string, @Body(new ZodValidationPipe(salePaymentCreateSchema)) body: SalePaymentCreateInput, @Req() req: Request) {
+    return this.sales.addPayment(id, body, req.ip);
+  }
+
+  /** Only an administrator corrects a sale. */
+  @Roles('ADMIN')
+  @HttpCode(200)
+  @Post(':id/void')
+  voidSale(@Param('id', idPipe) id: string, @Body(new ZodValidationPipe(saleVoidSchema)) body: SaleVoidInput, @Req() req: Request) {
+    return this.sales.voidSale(id, body, req.ip);
+  }
+}

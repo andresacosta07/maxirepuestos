@@ -1,0 +1,23 @@
+# Saltos de línea: el proyecto usa LF (lo exige Prettier). Sin esto, Git en Windows los cambiaría a CRLF
+# y `npm run format:check` fallaría en una copia nueva del repositorio.
+* text=auto eol=lf
+
+# Migraciones de la base: se guardan byte por byte como están (algunas mezclan CRLF y LF). Prisma guarda en la base
+# una huella (checksum) de cada migración aplicada; si Git cambiara sus saltos de línea, la huella no coincidiría en otro PC.
+apps/api/prisma/migrations/**/*.sql -text
+
+# Los .bat de Windows necesitan CRLF para que cmd lea bien sus etiquetas (goto).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Archivos binarios: Git no debe tocarlos.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.xlsx binary
+*.xlsm binary
+*.db binary

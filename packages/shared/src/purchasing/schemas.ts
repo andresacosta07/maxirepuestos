@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+const id = z.string().trim().min(1).max(64);
+const quantity = z.number().int('La cantidad debe ser entera').min(1, 'La cantidad debe ser mayor a 0').max(1_000_000);
+const flag = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]);
+
+export const ORDER_STATUSES = ['ORDERED', 'PARTIAL', 'RECEIVED', 'CANCELLED'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  ORDERED: 'Pedido realizado',
+  PARTIAL: 'Recibido parcialmente',
+  RECEIVED: 'Recibido',
+  CANCELLED: 'Cancelado',
+};
+
+/** Orders whose goods have not fully arrived (their products show "Pedido realizado"). */
+export const OPEN_ORDER_STATUSES = ['ORDERED', 'PARTIAL'] as const satisfies readonly OrderStatus[];
+
+const unique = (values: string[]) => new Set(values).size === values.length;
+
+export const purchaseOrderCreateSchema = z
+  .object({
+    supplierId: id,
+    notes: z.string().trim().min(1).max(300).optional(),
+    lines: z
+      .array(z.object({ productId: id, quantity }).strict())
+      .min(1, 'Agrega al menos un producto')
+      .max(300),
+  })
+  .strict()
+  .refine((v) => unique(v.lines.map((l) => l.productId)), { path: ['lines'], message: 'Hay productos repetidos en el pedido' });
+export type PurchaseOrderCreateInput = z.infer<typeof purchaseOrderCreateSchema>;
+
+/** What the supplier delivered per line. More than ordered is fine (the extra only adds stock). `closeRest` = the supplier will not send what is still missing. */
+const receivedLine = z
+  .object({
+    lineId: id,
+    quantity: z.number().int('La cantidad debe ser entera').min(0, 'No puede ser negativa').max(1_000_000),
+    closeRest: z.boolean().default(false),
+  })
+  .strict();
+
+/** A product that arrived but was not in the order (it is added to it already received). */
+const extraLine = z.object({ productId: id, quantity }).strict();
+
+export const purchaseOrderReceiveSchema = z
+  .object({
+    lines: z.array(receivedLine).max(300).default([]),
+    extraLines: z.array(extraLine).max(50).default([]),
+  })
+  .strict()
+  .refine((v) => unique(v.lines.map((l) => l.lineId)), { path: ['lines'], message: 'Hay líneas repetidas' })
+  .refine((v) => unique(v.extraLines.map((l) => l.productId)), { path: ['extraLines'], message: 'Hay productos repetidos' })
+  .refine((v) => v.lines.some((l) => l.quantity > 0 || l.closeRest) || v.extraLines.length > 0, {
+    path: ['lines'],
+    message: 'No hay nada que registrar: indica una cantidad o marca un producto como «no llegó»',
+  });
+export type PurchaseOrderReceiveInput = z.infer<typeof purchaseOrderReceiveSchema>;
+
+export const orderListQuerySchema = z
+  .object({
+    status: z.enum(ORDER_STATUSES).optional(),
+    open: flag.optional(),
+    supplierId: id.optional(),
+    page: z.coerce.number().int().min(1).max(100_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict();
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
+
+export const suggestionsQuerySchema = z.object({ includeShortfall: flag.default(false) }).strict();
+export type SuggestionsQuery = z.infer<typeof suggestionsQuerySchema>;
+
+export const orderIdParamSchema = z.object({ id }).strict();
+
+/** 12 -> "PED-000012". */
+export const formatOrderCode = (number: number): string => `PED-${String(number).padStart(6, '0')}`;

@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EMPTY_DRAFT,
+  addManual,
+  addPayment,
+  addProduct,
+  draftErrors,
+  draftTotals,
+  payAllWith,
+  realProfit,
+  removeLine,
+  toSaleInput,
+  updateLine,
+  type Draft,
+} from './saleDraft';
+
+const spark = { id: 'p1', label: 'MONROE G7312', salePrice: 173_000, stockOnHand: 3 };
+const customer = { customerName: 'Ana', customerPhone: '300 123 4567', vehiclePlate: 'ABC123', vehicleModel: 'Spark 2015', notes: '' };
+
+describe('agregar repuestos', () => {
+  it('agrega el repuesto con su precio de lista y suma una unidad si ya estaba', () => {
+    let lines = addProduct([], spark);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ type: 'PRODUCT', quantity: 1, unitPrice: 173_000, listPrice: 173_000 });
+    lines = addProduct(lines, spark);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.quantity).toBe(2);
+  });
+
+  it('nunca pasa del stock y un repuesto agotado no se agrega', () => {
+    let lines = addProduct([], { ...spark, stockOnHand: 1 });
+    lines = addProduct(lines, { ...spark, stockOnHand: 1 });
+    expect(lines[0]?.quantity).toBe(1);
+    expect(addProduct([], { ...spark, stockOnHand: 0 })).toEqual([]);
+  });
+
+  it('cambiar el precio no toca el precio de lista, y se puede quitar la línea', () => {
+    const [line] = addProduct([], spark);
+    const edited = updateLine([line!], line!.key, { unitPrice: 150_000 });
+    expect(edited[0]).toMatchObject({ unitPrice: 150_000, listPrice: 173_000 });
+    expect(removeLine(edited, line!.key)).toEqual([]);
+  });
+});
+
+describe('totales', () => {
+  it('suma repuestos y mano de obra, y calcula el saldo con los pagos', () => {
+    let lines = addProduct([], spark);
+    lines = addManual(lines, 'LABOR');
+    lines = updateLine(lines, lines[1]!.key, { description: 'montaje', unitPrice: 100_000 });
+    const draft: Draft = { ...EMPTY_DRAFT, lines, payments: addPayment([], 'cash', 100_000), customer };
+    expect(draftTotals(draft)).toMatchObject({ total: 273_000, laborTotal: 100_000, mechanicTotal: 50_000, paid: 100_000, balance: 173_000 });
+  });
+
+  it('pagar con la misma cuenta dos veces suma el valor', () => {
+    expect(addPayment(addPayment([], 'cash', 10_000), 'cash', 5_000)).toMatchObject([{ accountId: 'cash', amount: 15_000 }]);
+    expect(addPayment([], 'cash', 0)).toEqual([]);
+  });
+});
+
+describe('validación igual a la de la API', () => {
+  const base = (): Draft => ({ ...EMPTY_DRAFT, lines: addProduct([], spark) });
+
+  it('una venta vacía pide agregar algo', () => {
+    expect(draftErrors(EMPTY_DRAFT).lines).toBeDefined();
+  });
+
+  it('solo repuestos pagados completos no necesita datos del cliente', () => {
+    expect(draftErrors({ ...base(), payments: addPayment([], 'cash', 173_000) })).toEqual({});
+  });
+
+  it('con saldo pendiente pide nombre y teléfono', () => {
+    const errors = draftErrors({ ...base(), payments: addPayment([], 'cash', 73_000) });
+    expect(Object.keys(errors)).toEqual(expect.arrayContaining(['customerName', 'customerPhone']));
+  });
+
+  it('con mano de obra pide además placa y modelo', () => {
+    const lines = updateLine(addManual([], 'LABOR'), 'k0', {});
+    const labor = addManual([], 'LABOR');
+    const draft: Draft = {
+      ...EMPTY_DRAFT,
+      lines: updateLine(labor, labor[0]!.key, { description: 'alineación', unitPrice: 80_000 }),
+      payments: addPayment([], 'cash', 80_000),
+    };
+    expect(lines).toHaveLength(1);
+    expect(Object.keys(draftErrors(draft))).toEqual(expect.arrayContaining(['customerName', 'customerPhone', 'vehiclePlate', 'vehicleModel']));
+    expect(draftErrors({ ...draft, customer })).toEqual({});
+  });
+
+  it('los pagos no pueden pasar del total', () => {
+    expect(draftErrors({ ...base(), payments: addPayment([], 'cash', 200_000) }).payments).toMatch(/superan/);
+  });
+
+  it('un repuesto de segunda o mano de obra sin descripción ni precio se marca', () => {
+    const draft: Draft = { ...EMPTY_DRAFT, lines: addManual([], 'USED_PART'), payments: [] };
+    expect(Object.keys(draftErrors(draft)).some((k) => k.startsWith('line-'))).toBe(true);
+  });
+});
+
+describe('Mercado Libre', () => {
+  const ml = (): Draft => ({
+    ...EMPTY_DRAFT,
+    channel: 'MERCADO_LIBRE',
+    commission: 28_000,
+    lines: addProduct([], { id: 'p1', label: 'MONROE G7312', salePrice: 200_000, stockOnHand: 5 }),
+  });
+
+  it('la venta se paga completa con la cuenta elegida y la comisión viaja con la venta', () => {
+    const draft = { ...ml(), payments: payAllWith([], 'ml', 200_000) };
+    expect(draftTotals(draft)).toMatchObject({ total: 200_000, paid: 200_000, balance: 0 });
+    expect(toSaleInput(draft)).toMatchObject({ channel: 'MERCADO_LIBRE', commission: 28_000, payments: [{ accountId: 'ml', amount: 200_000 }] });
+    expect(draftErrors(draft)).toEqual({});
+  });
+
+  it('si cambia el total, el pago sigue siendo el total (no queda un valor viejo)', () => {
+    const draft = { ...ml(), payments: payAllWith([], 'ml', 200_000) };
+    const edited = { ...draft, lines: updateLine(draft.lines, draft.lines[0]!.key, { unitPrice: 150_000 }) };
+    expect(toSaleInput(edited)).toMatchObject({ payments: [{ accountId: 'ml', amount: 150_000 }] });
+    expect(draftTotals(edited).balance).toBe(0);
+  });
+
+  it('sin cuenta elegida falta el pago; en la tienda la comisión no viaja', () => {
+    expect(draftErrors(ml()).payments).toBeDefined();
+    const shop = { ...EMPTY_DRAFT, commission: 5_000, lines: ml().lines, payments: addPayment([], 'cash', 200_000) };
+    expect(toSaleInput(shop)).toMatchObject({ channel: 'SHOP', commission: 0 });
+  });
+
+  it('la utilidad real descuenta la comisión de lo que ganaron los repuestos', () => {
+    const draft = ml();
+    const key = draft.lines[0]!.key;
+    expect(realProfit(draft, new Map([[key, 81_000]]))).toBe(81_000 - 28_000);
+    expect(realProfit(draft, new Map([[key, undefined]]))).toBeNull(); // todavía calculando
+    const withLabor = { ...draft, lines: updateLine(addManual(draft.lines, 'LABOR'), addManual(draft.lines, 'LABOR')[1]!.key, {}) };
+    expect(realProfit({ ...withLabor, commission: 0 }, new Map([[key, 81_000]]))).toBe(81_000);
+  });
+});

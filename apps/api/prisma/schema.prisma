@@ -1,0 +1,616 @@
+// Maxi Repuestos — database schema (SQLite).
+// Conventions: money is stored as integer pesos (COP); percentages as fractions (0.45 = 45 %);
+// enum-like fields are Strings validated with Zod (portable to PostgreSQL later).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Users ----------
+model User {
+  id           String    @id @default(cuid())
+  /// Sign-in name (lowercase). null = a system user that cannot sign in (the old "Usuario local" that signed past changes).
+  username     String?   @unique
+  /// Not used to sign in any more; kept for the legacy local user.
+  email        String?   @unique
+  name         String
+  /// bcrypt of HMAC(AUTH_SECRET, PIN). Never the PIN itself.
+  passwordHash String
+  role         String // ADMIN | VENDEDOR
+  isActive     Boolean   @default(true)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  movements      StockMovement[]
+  priceHistories PriceHistory[]
+  auditLogs      AuditLog[]
+  purchaseOrders PurchaseOrder[]
+  sessions       Session[]
+  sales          Sale[]
+  salePayments   SalePayment[]
+  voidedSales    Sale[]          @relation("SaleVoidedBy")
+  cashEntries    CashEntry[]     @relation("CashEntryCreatedBy")
+  cashClosures   CashDay[]       @relation("CashDayClosedBy")
+  payables       Payable[]       @relation("PayableCreatedBy")
+}
+
+/// A signed-in browser. Only the SHA-256 of the token is stored, so a copy of the database cannot be used to sign in.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  ip         String?
+  userAgent  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------- Catalogs ----------
+model Category {
+  id               String   @id @default(cuid())
+  name             String
+  nameKey          String   @unique // normalized (lowercase, no accents) to avoid duplicates
+  skuPrefix        String   @unique // e.g. AMO
+  skuSeq           Int      @default(0) // last used SKU number for this category
+  /**
+   * A product of this category must have a position / a side (the form and the API ask for it).
+   */
+  requiresPosition Boolean  @default(false)
+  requiresSide     Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  products Product[]
+  rules    PricingRule[]
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+}
+
+// Position of the part in the vehicle (Delantera, Trasera…). A list managed in Configuración.
+model Position {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+}
+
+// Side of the vehicle (IZQ, DER, IZQ/DER). A list managed in Configuración.
+model Side {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  name        String
+  nameKey     String   @unique
+  /**
+   * Contact data: required for new suppliers (older ones may lack them until completed).
+   */
+  email       String?
+  phone       String?
+  contactName String? // the representative
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+  rules    PricingRule[]
+  orders   PurchaseOrder[]
+  payables Payable[]
+}
+
+model Location {
+  id          String   @id @default(cuid())
+  code        String
+  codeKey     String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  products ProductLocation[]
+}
+
+// ---------- Products ----------
+model Product {
+  id              String  @id @default(cuid())
+  sku             String  @unique // AMO-000123
+  barcode         String? @unique
+  categoryId      String
+  brandId         String
+  supplierId      String?
+  manufacturerRef String
+  refKey          String // normalized manufacturerRef, used for the uniqueness rule
+  applicationText String
+  positionId      String? // from the "Posiciones" list (Delantera, Trasera…)
+  sideId          String? // from the "Lados" list (IZQ, DER, IZQ/DER)
+  attributes      String? // JSON text, reserved for per-category attributes
+
+  // Price inputs. The discount comes from the supplier and VAT/rounding are general settings.
+  costGross Int?
+  // The product's OWN margin. NULL = it follows its category's margin, or the general one.
+  marginPct Float?
+
+  // Stored calculated values (always recomputable from the rules).
+  costNet      Int?
+  costWithIva  Int?
+  salePrice    Int    @default(0)
+  profitAmount Int?
+  profitPct    Float?
+
+  // Stock: only changes through StockMovement. A DB trigger rejects negative values.
+  stockOnHand Int     @default(0)
+  stockMin    Int     @default(1)
+  // Stock the shop wants to keep. Restock orders suggest what is missing to reach it.
+  targetStock Int     @default(2)
+  isActive    Boolean @default(true)
+  searchText  String // lowercase, no accents; used by the global search
+  /// Its sales are written in the libro fiscal (the owner decides product by product).
+  fiscalBook  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category   Category            @relation(fields: [categoryId], references: [id])
+  brand      Brand               @relation(fields: [brandId], references: [id])
+  supplier   Supplier?           @relation(fields: [supplierId], references: [id])
+  position   Position?           @relation(fields: [positionId], references: [id])
+  side       Side?               @relation(fields: [sideId], references: [id])
+  locations  ProductLocation[]
+  movements  StockMovement[]
+  history    PriceHistory[]
+  orderLines PurchaseOrderLine[]
+  saleLines  SaleLine[]
+
+  // The same part from another supplier is another product (own price, code and stock).
+  // NULL suppliers are distinct for SQLite, so the services also check that case.
+  @@unique([categoryId, brandId, refKey, supplierId])
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([supplierId])
+  @@index([salePrice])
+  @@index([isActive])
+  @@index([stockOnHand, stockMin])
+}
+
+model ProductLocation {
+  productId  String
+  locationId String
+  isPrimary  Boolean @default(false)
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id])
+
+  @@id([productId, locationId])
+}
+
+// ---------- Kardex (append-only; protected by DB triggers) ----------
+model StockMovement {
+  id            String   @id @default(cuid())
+  productId     String
+  type          String // INITIAL | IN | OUT | ADJUST_IN | ADJUST_OUT
+  quantity      Int // always > 0
+  signedDelta   Int
+  stockBefore   Int
+  stockAfter    Int
+  unitCost      Int?
+  unitPrice     Int?
+  reason        String
+  referenceType String? // e.g. SALE | IMPORT
+  referenceId   String?
+  userId        String
+  createdAt     DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+}
+
+// ---------- Purchasing (restock orders, one per supplier) ----------
+model PurchaseOrder {
+  id          String    @id @default(cuid())
+  number      Int       @unique // shown as PED-000001
+  supplierId  String
+  status      String // ORDERED | PARTIAL | RECEIVED | CANCELLED
+  notes       String?
+  userId      String
+  createdAt   DateTime  @default(now())
+  receivedAt  DateTime?
+  cancelledAt DateTime?
+
+  supplier Supplier            @relation(fields: [supplierId], references: [id])
+  user     User                @relation(fields: [userId], references: [id])
+  lines    PurchaseOrderLine[]
+
+  @@index([supplierId, status])
+  @@index([status, createdAt])
+}
+
+model PurchaseOrderLine {
+  id               String  @id @default(cuid())
+  orderId          String
+  productId        String
+  quantityOrdered  Int
+  quantityReceived Int     @default(0)
+  /**
+   * The supplier will not send the rest: nothing more is pending on this line.
+   */
+  isClosed         Boolean @default(false)
+  unitCost         Int? // gross cost when the order was made (reference only)
+
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product       @relation(fields: [productId], references: [id])
+
+  @@unique([orderId, productId])
+  @@index([productId])
+}
+
+// ---------- Pricing ----------
+// One pricing rule (see shared/pricing). Rows by scope:
+//  - GENERAL  (both FKs null): ivaPct, roundingRule and marginPct (the default margin);
+//  - CATEGORY (categoryId):    marginPct only;
+//  - SUPPLIER (supplierId):    discountPct only.
+model PricingRule {
+  id           String   @id @default(cuid())
+  supplierId   String?
+  categoryId   String?
+  discountPct  Float?
+  marginPct    Float?
+  ivaPct       Float?
+  roundingRule String? // NONE | NEAREST_50 | NEAREST_100 | NEAREST_1000
+  updatedBy    String?
+  updatedAt    DateTime @updatedAt
+
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+}
+
+// Append-only history of price changes.
+model PriceHistory {
+  id        String   @id @default(cuid())
+  productId String
+  batchId   String?
+  source    String // INITIAL | DIRECT_EDIT | RULE_CHANGE | BULK_EDIT | IMPORT
+  ruleId    String?
+  oldValues String // JSON
+  newValues String // JSON
+  userId    String
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([batchId])
+}
+
+// ---------- Audit (append-only) ----------
+model AuditLog {
+  id        String   @id @default(cuid())
+  entity    String
+  entityId  String
+  action    String // CREATE | UPDATE | DELETE | LOGIN | ...
+  changes   String? // JSON diff
+  userId    String?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ---------- Sales ----------
+/// Who gets the mechanic's half of the labor. One is the default so a sale needs no extra click.
+model Mechanic {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  isActive  Boolean  @default(true)
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales       Sale[]
+  cashEntries CashEntry[]
+}
+
+/// Where money is: cash or an account (wallet, bank, marketplace). Payments, expenses and the daily close use these.
+model PaymentAccount {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  kind      String // CASH | DIGITAL
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  payments   SalePayment[]
+  openings   AccountOpening[]
+  entries    CashEntry[]
+  closeLines CashCloseLine[]
+}
+
+/// A sale: parts (from the inventory or used ones that are not), labor, or both. No customer registry: the customer and
+/// vehicle data live inside the sale (required with labor or when money is still owed).
+model Sale {
+  id            String    @id @default(cuid())
+  number        Int       @unique // shown as VEN-000001
+  userId        String // the seller
+  mechanicId    String?
+  customerName  String?
+  customerPhone String?
+  vehiclePlate  String?
+  vehicleModel  String?
+  notes         String?
+  /// Lowercase text without accents: code, customer, phone, plate and model, for the search.
+  searchText    String
+  total         Int
+  laborTotal    Int
+  /// The mechanic's half of the labor, paid in full whether or not the customer has paid.
+  mechanicTotal Int
+  paidTotal     Int
+  /// Where it was sold: SHOP (the store) or MERCADO_LIBRE (the marketplace keeps a commission).
+  channel       String    @default("SHOP")
+  /// What the marketplace kept from this sale (0 in the shop). The real profit is the profit minus this.
+  commission    Int       @default(0)
+  status        String // OPEN (money owed) | PAID | VOID
+  createdAt     DateTime  @default(now())
+  voidedAt      DateTime?
+  voidedById    String?
+  voidReason    String?
+
+  user        User          @relation(fields: [userId], references: [id])
+  mechanic    Mechanic?     @relation(fields: [mechanicId], references: [id])
+  voidedBy    User?         @relation("SaleVoidedBy", fields: [voidedById], references: [id])
+  lines       SaleLine[]
+  payments    SalePayment[]
+  cashEntries CashEntry[]
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([customerPhone])
+  @@index([vehiclePlate])
+}
+
+/// Append-only (DB triggers). A correction is a void by an administrator, never an edit.
+model SaleLine {
+  id            String  @id @default(cuid())
+  saleId        String
+  type          String // PRODUCT | USED_PART | LABOR
+  productId     String? // only PRODUCT lines
+  description   String
+  quantity      Int
+  unitPrice     Int
+  lineTotal     Int
+  /// PRODUCT: the cost (VAT included) and list price when it was sold. Only administrators ever read them.
+  unitCost      Int?
+  listPrice     Int?
+  /// LABOR: the mechanic's half of this line.
+  mechanicShare Int     @default(0)
+  /// PRODUCT: the product went to the libro fiscal WHEN it was sold (a later change of the product does not rewrite past months).
+  fiscalBook    Boolean @default(false)
+
+  sale    Sale     @relation(fields: [saleId], references: [id])
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+/// Money received for a sale (append-only). A credit sale gets its payments over time; each one lands in one account.
+model SalePayment {
+  id        String   @id @default(cuid())
+  saleId    String
+  accountId String
+  amount    Int
+  /// Kept by the marketplace out of this payment: the account receives amount - fee.
+  fee       Int      @default(0)
+  userId    String
+  createdAt DateTime @default(now())
+
+  sale    Sale           @relation(fields: [saleId], references: [id])
+  account PaymentAccount @relation(fields: [accountId], references: [id])
+  user    User           @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@index([accountId, createdAt])
+  @@index([createdAt])
+}
+
+// ---------- Cash close (daily) ----------
+/// One row: when the books start (the day the opening balances are for) and the lunch amount (it can change).
+model CashSettings {
+  id             String   @id @default("main")
+  /// First day (Bogotá, YYYY-MM-DD) that is closed with this system. Before it, the opening balances are the truth.
+  openingDate    String?
+  lunchAmount    Int      @default(10000)
+  /// What stays in the business as investment when the month is closed (the rest of the profit is paid out).
+  investmentKeep Int      @default(500000)
+  updatedAt      DateTime @updatedAt
+}
+
+/// What each account (and the cash) held when the books started. Typed by the owner once.
+model AccountOpening {
+  accountId String @id
+  amount    Int
+
+  account PaymentAccount @relation(fields: [accountId], references: [id])
+}
+
+/// Money that moves an account other than a sale payment: expenses, transfers, fees, withdrawals, lunch, the mechanic's pay,
+/// refunds and the daily discrepancy. Signed (negative = leaves the account). Never edited or deleted: a mistake is voided.
+model CashEntry {
+  id          String    @id @default(cuid())
+  /// Shop day (Bogotá) it belongs to.
+  day         String
+  type        String // EXPENSE | FEE | WITHDRAWAL | TRANSFER | LUNCH | MECHANIC_PAY | REFUND | DISCREPANCY
+  accountId   String
+  amount      Int
+  note        String?
+  /// The two legs of a transfer share it.
+  groupId     String?
+  /// MANUAL = typed by the administrator; CLOSE = made by closing the day (undone when the day is reopened).
+  source      String
+  saleId      String?
+  mechanicId  String?
+  /// The bill a BILL_PAYMENT pays (no relation, so the table is not rebuilt and keeps its triggers).
+  payableId   String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  voidedAt    DateTime?
+  voidedById  String?
+  voidReason  String?
+
+  account   PaymentAccount @relation(fields: [accountId], references: [id])
+  sale      Sale?          @relation(fields: [saleId], references: [id])
+  mechanic  Mechanic?      @relation(fields: [mechanicId], references: [id])
+  createdBy User           @relation("CashEntryCreatedBy", fields: [createdById], references: [id])
+
+  @@index([day])
+  @@index([accountId, day])
+  @@index([groupId])
+  @@index([saleId])
+  @@index([payableId])
+}
+
+/// A closed shop day. Reopening (only the last one, by an administrator) sets it back to OPEN.
+model CashDay {
+  day         String    @id
+  status      String // OPEN | CLOSED
+  closedAt    DateTime?
+  closedById  String?
+  reopenCount Int       @default(0)
+  /// Sum of the counted money of every account when it was closed.
+  totalAsset  Int?
+  /// Sum of the day's differences (counted - expected): negative = missing, positive = extra.
+  discrepancy Int?
+
+  closedBy User?           @relation("CashDayClosedBy", fields: [closedById], references: [id])
+  lines    CashCloseLine[]
+}
+
+/// The day's snapshot per account at the moment it was closed.
+model CashCloseLine {
+  id             String @id @default(cuid())
+  day            String
+  accountId      String
+  openingBalance Int
+  salesIn        Int
+  otherIn        Int
+  out            Int
+  expected       Int
+  counted        Int
+  difference     Int
+
+  cashDay CashDay        @relation(fields: [day], references: [day])
+  account PaymentAccount @relation(fields: [accountId], references: [id])
+
+  @@unique([day, accountId])
+}
+
+// ---------- Bills to pay (cuentas por pagar) ----------
+/// A bill the shop owes: a supplier invoice, rent, utilities or anything else. Paid when there is room; each payment comes out of
+/// the account the owner chooses (a CashEntry of type BILL_PAYMENT). Supplier invoices are NOT an expense: they are paid with the
+/// cost of what was sold.
+model Payable {
+  id              String    @id @default(cuid())
+  kind            String // SUPPLIER_INVOICE | RENT | UTILITY | OTHER
+  description     String
+  /// The supplier's invoice number, or any reference.
+  reference       String?
+  supplierId      String?
+  purchaseOrderId String?
+  /// Made from a fixed monthly bill (rent, utilities…) for `period` (YYYY-MM): never twice for the same month.
+  recurringId     String?
+  period          String?
+  amount          Int
+  paidTotal       Int       @default(0)
+  /// Shop day (YYYY-MM-DD) it should be paid by.
+  dueDate         String?
+  /// The date printed on the supplier's invoice (YYYY-MM-DD), when it is typed. The libro fiscal uses it; empty = the day the bill was made.
+  invoiceDate     String?
+  status          String // OPEN | PAID | VOID
+  createdById     String
+  createdAt       DateTime  @default(now())
+  voidedAt        DateTime?
+  voidReason      String?
+
+  supplier  Supplier? @relation(fields: [supplierId], references: [id])
+  createdBy User      @relation("PayableCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([recurringId, period])
+  @@index([status, dueDate])
+  @@index([supplierId])
+}
+
+/// A bill that repeats every month (rent, electricity, internet…). "Generate this month's bills" makes the Payables.
+model RecurringBill {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  kind      String // RENT | UTILITY | OTHER
+  amount    Int
+  /// Day of the month it is due (1-28).
+  dueDay    Int
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+/// A closed month: the profit, how it was shared (investment kept, the salesperson, the mechanic's bonus in June and December, and the
+/// owners' pay) and the figures it came from. The payouts are CashEntry rows (source MONTH, groupId = "MONTH:YYYY-MM").
+model MonthClose {
+  month          String    @id // YYYY-MM
+  status         String // CLOSED | OPEN (reopened)
+  /// Shop day the payouts were posted on.
+  day            String
+  productsProfit Int
+  usedParts      Int
+  laborShop      Int
+  commissions    Int
+  expenses       Int
+  discrepancy    Int
+  utility        Int
+  investmentKept Int
+  sellerPay      Int
+  mechanicBonus  Int
+  ownerPay       Int
+  closedAt       DateTime?
+  closedById     String?
+  reopenCount    Int       @default(0)
+}

@@ -1,0 +1,126 @@
+import type { Prisma } from '@prisma/client';
+import { OPEN_ORDER_STATUSES, shortfall, stockStatus } from '@maxi/shared';
+
+/** Columns read for product screens. Responses are built from these with an explicit whitelist. */
+export const PRODUCT_SELECT = {
+  id: true,
+  sku: true,
+  barcode: true,
+  categoryId: true,
+  brandId: true,
+  supplierId: true,
+  manufacturerRef: true,
+  applicationText: true,
+  positionId: true,
+  sideId: true,
+  costGross: true,
+  marginPct: true,
+  costNet: true,
+  costWithIva: true,
+  salePrice: true,
+  profitAmount: true,
+  profitPct: true,
+  stockOnHand: true,
+  stockMin: true,
+  targetStock: true,
+  isActive: true,
+  fiscalBook: true,
+  createdAt: true,
+  updatedAt: true,
+  category: { select: { id: true, name: true, skuPrefix: true, requiresPosition: true, requiresSide: true } },
+  brand: { select: { id: true, name: true } },
+  supplier: { select: { id: true, name: true } },
+  position: { select: { id: true, name: true } },
+  side: { select: { id: true, name: true } },
+  locations: { select: { isPrimary: true, location: { select: { id: true, code: true } } } },
+  // Open purchase orders (goods not fully arrived): the product shows as "order placed".
+  orderLines: {
+    where: { order: { status: { in: [...OPEN_ORDER_STATUSES] } } },
+    select: { quantityOrdered: true, quantityReceived: true, isClosed: true, order: { select: { id: true, number: true } } },
+  },
+} satisfies Prisma.ProductSelect;
+
+export type ProductRow = Prisma.ProductGetPayload<{ select: typeof PRODUCT_SELECT }>;
+
+/** Units still to arrive from open orders, and which orders they belong to. */
+export function pendingOrders(row: ProductRow) {
+  const orders = row.orderLines
+    // A line the supplier will not complete has nothing pending any more.
+    .map((l) => ({ orderId: l.order.id, number: l.order.number, pending: l.isClosed ? 0 : l.quantityOrdered - l.quantityReceived }))
+    .filter((o) => o.pending > 0);
+  return { onOrder: orders.reduce((sum, o) => sum + o.pending, 0), orders };
+}
+
+export function serializeProduct(row: ProductRow) {
+  const { onOrder, orders } = pendingOrders(row);
+  return {
+    id: row.id,
+    sku: row.sku,
+    barcode: row.barcode,
+    category: row.category,
+    brand: row.brand,
+    supplier: row.supplier,
+    manufacturerRef: row.manufacturerRef,
+    applicationText: row.applicationText,
+    position: row.position,
+    side: row.side,
+    locations: row.locations.map((l) => ({ id: l.location.id, code: l.location.code, isPrimary: l.isPrimary })),
+    costGross: row.costGross,
+    costNet: row.costNet,
+    costWithIva: row.costWithIva,
+    salePrice: row.salePrice,
+    profitAmount: row.profitAmount,
+    profitPct: row.profitPct,
+    // The product's OWN margin; null = it follows its category's margin or the general one.
+    ownMarginPct: row.marginPct,
+    stockOnHand: row.stockOnHand,
+    stockMin: row.stockMin,
+    targetStock: row.targetStock,
+    stockStatus: stockStatus(row.stockOnHand, row.stockMin, row.targetStock),
+    shortfall: shortfall(row.stockOnHand, row.targetStock),
+    lowStock: row.stockOnHand <= 0 || row.stockOnHand < row.stockMin,
+    // Units still to arrive from open purchase orders (0 = no order placed).
+    onOrder,
+    openOrders: orders.map((o) => ({ id: o.orderId, number: o.number, pending: o.pending })),
+    isActive: row.isActive,
+    fiscalBook: row.fiscalBook,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function serializeMovement(row: {
+  id: string;
+  productId: string;
+  type: string;
+  quantity: number;
+  signedDelta: number;
+  stockBefore: number;
+  stockAfter: number;
+  reason: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  createdAt: Date;
+  product?: { sku: string; manufacturerRef: string; brand: { name: string }; position?: { name: string } | null; side?: { name: string } | null };
+  user: { name: string };
+}) {
+  return {
+    id: row.id,
+    productId: row.productId,
+    sku: row.product?.sku ?? null,
+    brand: row.product?.brand.name ?? null,
+    ref: row.product?.manufacturerRef ?? null,
+    position: row.product?.position?.name ?? null,
+    side: row.product?.side?.name ?? null,
+    type: row.type,
+    quantity: row.quantity,
+    signedDelta: row.signedDelta,
+    stockBefore: row.stockBefore,
+    stockAfter: row.stockAfter,
+    reason: row.reason,
+    referenceType: row.referenceType,
+    referenceId: row.referenceId,
+    user: row.user.name,
+    createdAt: row.createdAt.toISOString(),
+  };
+}

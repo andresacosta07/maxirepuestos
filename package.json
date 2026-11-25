@@ -1,0 +1,34 @@
+{
+  "name": "maxirepuestos",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @maxi/shared \u0026\u0026 concurrently -n api,web -c blue,red \"npm run dev -w @maxi/api\" \"npm run dev -w @maxi/web\"",
+    "build": "npm run build -w @maxi/shared \u0026\u0026 npm run build -w @maxi/api \u0026\u0026 npm run build -w @maxi/web",
+    "test": "npm run test --workspaces --if-present",
+    "db:migrate": "npm run db:migrate -w @maxi/api",
+    "db:seed": "npm run db:seed -w @maxi/api",
+    "backup": "node --env-file=.env scripts/backup.mjs",
+    "db:reset-operational": "node --env-file=.env scripts/reset-operational-data.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "start": "node --env-file=.env scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "concurrently": "9.1.2",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "5.7.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

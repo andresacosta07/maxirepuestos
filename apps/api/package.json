@@ -1,0 +1,40 @@
+{
+  "name": "@maxi/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "test": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 --test-timeout=120000 \"dist-test/test/**/*.test.js\"",
+    "db:generate": "node --env-file=../../.env ../../node_modules/prisma/build/index.js generate",
+    "db:migrate": "node --env-file=../../.env ../../node_modules/prisma/build/index.js migrate dev",
+    "db:deploy": "node --env-file=../../.env ../../node_modules/prisma/build/index.js migrate deploy",
+    "db:seed": "tsx --env-file=../../.env prisma/seed.ts"
+  },
+  "dependencies": {
+    "@maxi/shared": "0.1.0",
+    "@nestjs/common": "11.2.10",
+    "@nestjs/core": "11.2.10",
+    "@nestjs/platform-express": "11.2.10",
+    "@nestjs/throttler": "6.8.0",
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "3.0.3",
+    "compression": "1.8.2",
+    "dotenv": "16.4.7",
+    "exceljs": "4.4.0",
+    "helmet": "8.3.0",
+    "pdfkit": "0.21.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "11.0.2",
+    "@types/compression": "1.8.1",
+    "@types/express": "5.0.6",
+    "@types/node": "22.10.7",
+    "@types/pdfkit": "0.17.7",
+    "prisma": "6.19.3",
+    "tsx": "4.23.15"
+  }
+}
