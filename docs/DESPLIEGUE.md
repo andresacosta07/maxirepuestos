@@ -68,6 +68,8 @@ Usa **Tailscale** (gratis para uso personal): una red privada entre tus disposit
 
 Nadie más puede entrar, porque la app nunca queda publicada en internet.
 
+Firewall: Windows marca la red de Tailscale como **Privada**, así que basta `scripts\allow-lan-access.ps1` (abre el puerto solo en redes privadas). Si al arrancar la app por primera vez Windows preguntó y se aceptó «Node.js» en redes **públicas**, desactiva esa regla (Firewall de Windows › Reglas de entrada › «Node.js JavaScript Runtime», perfil Público › Deshabilitar): con ella la app queda abierta en cualquier Wi-Fi público. En el PC de desarrollo quedó así el 2026-11-25 (IP de Tailscale del PC: 100.115.33.21).
+
 ## 6. Actualizar a una versión nueva
 
 1. Haz un backup: `npm run backup`.
