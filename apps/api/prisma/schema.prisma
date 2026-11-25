@@ -25,6 +25,8 @@ model User {
   isActive     Boolean   @default(true)
   failedLogins Int       @default(0)
   lockedUntil  DateTime?
+  /// Locks in a row (progressive lock: 10, 30, 60 minutes). Back to 0 after a successful sign-in or a new PIN.
+  lockLevel    Int       @default(0)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

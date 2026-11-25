@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
-import { LOCK_MINUTES, MAX_FAILED_LOGINS, type ChangePinInput, type LoginInput, type Role, type SessionUser, type SetupInput } from '@maxi/shared';
+import { lockMinutesFor, MAX_FAILED_LOGINS, type ChangePinInput, type LoginInput, type Role, type SessionUser, type SetupInput } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
@@ -64,35 +64,55 @@ export class AuthService {
     return this.openSession(created, client);
   }
 
-  /** Same answer for "no such user" and "wrong PIN"; five wrong PINs in a row lock that user for a few minutes. */
+  /**
+   * Same answer for "no such user" and "wrong PIN"; five wrong PINs in a row lock that user (10, 30, then 60 minutes).
+   * Every step on the counters is ONE atomic statement with its condition in the WHERE, so simultaneous attempts cannot
+   * skip the count (each wrong PIN adds exactly one) and a right PIN that arrives once the account got locked is refused.
+   */
   async login(input: LoginInput, client: ClientInfo): Promise<NewSession> {
     const user = await this.prisma.user.findUnique({ where: { username: input.username } });
     if (!user || !user.isActive) {
       await fakeVerifyPin(input.pin); // same time as a real check
       throw new UnauthorizedException(BAD_CREDENTIALS);
     }
+    if (isLocked(user.lockedUntil)) throw tooManyAttempts(minutesLeft(user.lockedUntil));
 
-    const now = new Date();
-    if (user.lockedUntil && user.lockedUntil > now) {
-      const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000));
-      throw tooManyAttempts(minutes);
-    }
+    if (!(await verifyPin(input.pin, user.passwordHash))) return this.wrongPin(user.id, client);
 
-    if (!(await verifyPin(input.pin, user.passwordHash))) {
-      const failed = user.failedLogins + 1;
-      const lock = failed >= MAX_FAILED_LOGINS;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: { failedLogins: lock ? 0 : failed, lockedUntil: lock ? new Date(now.getTime() + LOCK_MINUTES * 60_000) : null },
-      });
-      await this.audit.log({ entity: 'User', entityId: user.id, action: lock ? 'LOGIN_LOCKED' : 'LOGIN_FAILED', userId: user.id, ip: client.ip });
-      throw lock ? tooManyAttempts(LOCK_MINUTES) : new UnauthorizedException(BAD_CREDENTIALS);
-    }
-
-    await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+    // Signs in only if, by now, nobody locked the account (another attempt may have reached the limit meanwhile).
+    const unlocked = await this.prisma.user.updateMany({ where: { id: user.id, ...NOT_LOCKED() }, data: { failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
+    if (unlocked.count === 0) throw tooManyAttempts(await this.lockMinutesLeft(user.id));
     const session = await this.openSession(user, client);
     await this.audit.log({ entity: 'User', entityId: user.id, action: 'LOGIN', userId: user.id, ip: client.ip });
     return session;
+  }
+
+  /** Counts one wrong PIN (atomically) and locks the account when it reaches the limit. Always throws. */
+  private async wrongPin(userId: string, client: ClientInfo): Promise<never> {
+    const counted = await this.prisma.user.updateMany({ where: { id: userId, ...NOT_LOCKED() }, data: { failedLogins: { increment: 1 } } });
+    if (counted.count === 0) throw tooManyAttempts(await this.lockMinutesLeft(userId)); // already locked meanwhile
+
+    const { failedLogins, lockLevel } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { failedLogins: true, lockLevel: true } });
+    if (failedLogins < MAX_FAILED_LOGINS) {
+      await this.audit.log({ entity: 'User', entityId: userId, action: 'LOGIN_FAILED', userId, ip: client.ip });
+      throw new UnauthorizedException(BAD_CREDENTIALS);
+    }
+
+    const minutes = lockMinutesFor(lockLevel);
+    // Only ONE of several simultaneous attempts performs the lock: the condition on failedLogins is checked in the same statement.
+    const locked = await this.prisma.user.updateMany({
+      where: { id: userId, failedLogins: { gte: MAX_FAILED_LOGINS } },
+      data: { failedLogins: 0, lockLevel: { increment: 1 }, lockedUntil: new Date(Date.now() + minutes * 60_000) },
+    });
+    if (locked.count === 1) {
+      await this.audit.log({ entity: 'User', entityId: userId, action: 'LOGIN_LOCKED', userId, ip: client.ip, changes: { minutes, lockLevel: lockLevel + 1 } });
+    }
+    throw tooManyAttempts(locked.count === 1 ? minutes : await this.lockMinutesLeft(userId));
+  }
+
+  private async lockMinutesLeft(userId: string): Promise<number> {
+    const { lockedUntil } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { lockedUntil: true } });
+    return minutesLeft(lockedUntil);
   }
 
   async logout(token: string | null, user: SessionUser, ip?: string): Promise<void> {
@@ -124,7 +144,7 @@ export class AuthService {
     const passwordHash = await hashPin(input.newPin);
     const keep = currentToken ? hashToken(currentToken) : '';
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLogins: 0, lockedUntil: null } });
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
       await tx.session.deleteMany({ where: { userId: user.id, NOT: { tokenHash: keep } } });
       await this.audit.log({ entity: 'User', entityId: user.id, action: 'CHANGE_PIN', userId: user.id, ip }, tx);
     });
@@ -140,6 +160,14 @@ export class AuthService {
     return { user: toSessionUser(user), token, maxAgeMs: SESSION_MS };
   }
 }
+
+/** The WHERE part that matches an account that is not locked right now. */
+const NOT_LOCKED = () => ({ OR: [{ lockedUntil: null }, { lockedUntil: { lte: new Date() } }] });
+
+const isLocked = (lockedUntil: Date | null): boolean => lockedUntil !== null && lockedUntil > new Date();
+
+/** Whole minutes still to wait (at least 1). */
+const minutesLeft = (lockedUntil: Date | null): number => Math.max(1, Math.ceil(((lockedUntil?.getTime() ?? 0) - Date.now()) / 60_000));
 
 /** 429 with a message that says how long to wait. */
 function tooManyAttempts(minutes: number): HttpException {

@@ -35,7 +35,7 @@ export function UsersTab() {
         <p className="max-w-2xl text-sm text-muted">
           Las personas que pueden entrar al sistema. El <strong className="text-text">administrador</strong> puede hacer todo; el{' '}
           <strong className="text-text">vendedor</strong> solo entra a ventas. Cada persona entra con su usuario y un PIN de 4 a 6 números; tras 5 PIN
-          equivocados se bloquea por 10 minutos.
+          equivocados se bloquea 10 minutos, si vuelve a pasar 30 y luego 60 (al entrar bien o con un PIN nuevo vuelve a empezar).
         </p>
         <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: 'new' })}>
           <PlusIcon size={18} /> Nuevo usuario

@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { changePinSchema, isEasyPin, loginSchema, newPinSchema, setupSchema, userCreateSchema, userUpdateSchema, usernameSchema } from './schemas';
+import {
+  changePinSchema,
+  isEasyPin,
+  lockMinutesFor,
+  loginSchema,
+  newPinSchema,
+  setupSchema,
+  userCreateSchema,
+  userUpdateSchema,
+  usernameSchema,
+} from './schemas';
+
+describe('bloqueo progresivo', () => {
+  it('el 1.er bloqueo dura 10 minutos, el 2.º 30 y del 3.º en adelante 60', () => {
+    expect([0, 1, 2, 3, 10].map(lockMinutesFor)).toEqual([10, 30, 60, 60, 60]);
+  });
+
+  it('un valor raro no acorta el bloqueo por debajo del primero', () => {
+    expect(lockMinutesFor(-1)).toBe(10);
+    expect(lockMinutesFor(Number.NaN)).toBe(10);
+  });
+});
 
 describe('PIN', () => {
   it('acepta de 4 a 6 números', () => {

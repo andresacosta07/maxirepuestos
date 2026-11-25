@@ -121,7 +121,7 @@ export class UsersService {
     await this.prisma.$transaction(async (tx) => {
       const found = await tx.user.findFirst({ where: { id, username: { not: null } }, select: { id: true } });
       if (!found) throw new NotFoundException('Usuario no encontrado');
-      await tx.user.update({ where: { id }, data: { passwordHash, failedLogins: 0, lockedUntil: null } });
+      await tx.user.update({ where: { id }, data: { passwordHash, failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
       await tx.session.deleteMany({ where: { userId: id } });
       await this.audit.log({ entity: 'User', entityId: id, action: 'RESET_PIN', userId: actorId, ip }, tx);
     });

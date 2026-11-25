@@ -45,7 +45,7 @@ export async function emergencyResetPin(prisma: PrismaClient, username: string):
   const pin = randomPin();
   const passwordHash = await hashPin(pin);
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLogins: 0, lockedUntil: null } });
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
     await tx.session.deleteMany({ where: { userId: user.id } });
     // Nobody is signed in: the record is signed by the account itself and says it came from the emergency tool.
     await writeAuditLog(tx, { entity: 'User', entityId: user.id, action: 'RESET_PIN', userId: user.id, changes: { emergency: true, via: 'admin:reset-pin' } });

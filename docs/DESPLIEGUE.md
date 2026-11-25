@@ -31,7 +31,7 @@ La primera vez que abras la app (en el navegador) verás la pantalla **«Bienven
 - **Administrador:** puede todo.
 - **Vendedor:** solo entra al módulo de Ventas.
 
-Si alguien olvida su PIN, un administrador se lo restablece en *Configuración › Usuarios › Restablecer PIN*. Tras 5 PIN equivocados seguidos, la cuenta se bloquea 10 minutos (el administrador también puede desbloquearla restableciendo el PIN). Si **ningún** administrador puede entrar (todos olvidaron el PIN, o cambió el `AUTH_SECRET`), usa el restablecimiento de emergencia en el PC servidor: ver [BACKUP.md](BACKUP.md#emergencia-ningún-administrador-puede-entrar).
+Si alguien olvida su PIN, un administrador se lo restablece en *Configuración › Usuarios › Restablecer PIN*. Tras 5 PIN equivocados seguidos, la cuenta se bloquea 10 minutos; si vuelve a pasar, 30 minutos, y después 60 (al entrar bien vuelve a empezar). El administrador puede desbloquearla restableciendo el PIN. Si **ningún** administrador puede entrar (todos olvidaron el PIN, o cambió el `AUTH_SECRET`), usa el restablecimiento de emergencia en el PC servidor: ver [BACKUP.md](BACKUP.md#emergencia-ningún-administrador-puede-entrar).
 
 ## 2. Abrirla desde otros equipos del taller (misma red Wi-Fi o cable)
 

@@ -4,7 +4,7 @@
 - **Matriz de rutas** (`apps/api/test/security-routes.test.ts`): la prueba lista TODAS las rutas de la API (también las futuras) y comprueba en el servidor real que: solo 4 son públicas (salud, estado, acceso, primer administrador); el vendedor solo entra a Ventas y a su sesión; sin sesión todo da 401; el vendedor recibe 403 en lo de administrador. Una ruta nueva nace cerrada: si se abre al vendedor hay que editar la lista de la prueba (queda visible en la revisión).
 - **Cabeceras** (helmet): CSP `default-src 'self'`, `nosniff`, `X-Frame-Options`, sin `X-Powered-By`. Sin HSTS porque se sirve por HTTP en la red local (reactivar si algún día hay HTTPS).
 - **Datos privados**: toda respuesta de `/api` sale con `Cache-Control: no-store` (el navegador no la guarda en computadores compartidos).
-- **Sesiones**: cookie `maxi_session` HttpOnly + SameSite=Strict (+Secure con https); solo se guarda el hash del token; PIN con bcrypt + secreto del servidor; bloqueo tras 5 intentos y límite por dirección.
+- **Sesiones**: cookie `maxi_session` HttpOnly + SameSite=Strict (+Secure con https); solo se guarda el hash del token; PIN con bcrypt + secreto del servidor; bloqueo progresivo tras 5 intentos (10, 30 y 60 minutos; contador atómico, no se salta con intentos simultáneos) y límite por dirección.
 - **Inyección**: solo Prisma con consultas parametrizadas; sin `$queryRawUnsafe`; órdenes y columnas con listas blancas; toda entrada validada con Zod.
 - **XSS**: sin `dangerouslySetInnerHTML`; Excel exportado neutraliza celdas que empiezan con `= + - @`.
 - **Errores**: sin pila de llamadas, rutas ni SQL en las respuestas (hay prueba).

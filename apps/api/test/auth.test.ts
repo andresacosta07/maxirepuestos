@@ -139,6 +139,67 @@ describe('inicio de sesión con PIN', () => {
       assert.equal((await client.signIn('bloq', '2468')).status, 200);
     });
 
+    it('bloqueo progresivo: 10, 30 y luego 60 minutos; entrar bien vuelve a empezar desde 10', async () => {
+      const { hashPin } = await import('../src/auth/pin-hasher');
+      await app.prisma.user.create({ data: { username: 'prog', name: 'Progresivo', role: 'VENDEDOR', passwordHash: await hashPin('2468') } });
+      const client = app.newClient();
+      const expire = () => app.prisma.user.update({ where: { username: 'prog' }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+      const lockWith = async () => {
+        let last = await client.signIn('prog', '1357');
+        for (let i = 1; i < 5; i++) last = await client.signIn('prog', '1357');
+        assert.equal(last.status, 429);
+        return String(last.body.message);
+      };
+
+      assert.match(await lockWith(), /Espera 10 minutos/);
+      await expire();
+      assert.match(await lockWith(), /Espera 30 minutos/);
+      await expire();
+      assert.match(await lockWith(), /Espera 60 minutos/);
+      await expire();
+      assert.match(await lockWith(), /Espera 60 minutos/, 'del tercero en adelante, 60');
+
+      await expire();
+      assert.equal((await client.signIn('prog', '2468')).status, 200);
+      assert.match(await lockWith(), /Espera 10 minutos/, 'tras entrar bien, vuelve a empezar');
+
+      const locks = await app.prisma.auditLog.findMany({ where: { action: 'LOGIN_LOCKED', user: { username: 'prog' } }, orderBy: { createdAt: 'asc' } });
+      assert.deepEqual(
+        locks.map((entry) => JSON.parse(entry.changes ?? '{}').minutes),
+        [10, 30, 60, 60, 10],
+      );
+    });
+
+    it('muchos intentos simultáneos no se saltan el contador: la cuenta se bloquea una sola vez', async () => {
+      const { hashPin } = await import('../src/auth/pin-hasher');
+      await app.prisma.user.create({ data: { username: 'rafaga', name: 'Ráfaga', role: 'VENDEDOR', passwordHash: await hashPin('2468') } });
+      const statuses = (await Promise.all(Array.from({ length: 12 }, () => app.newClient().signIn('rafaga', '1357')))).map((r) => r.status);
+
+      const user = await app.prisma.user.findUniqueOrThrow({ where: { username: 'rafaga' } });
+      assert.ok(user.lockedUntil && user.lockedUntil > new Date(), `debía quedar bloqueada: ${statuses.join(', ')}`);
+      assert.equal(user.lockLevel, 1, 'un solo bloqueo por ráfaga');
+      assert.ok(statuses.includes(429), statuses.join(', '));
+      assert.equal((await app.newClient().signIn('rafaga', '2468')).status, 429, 'ni con el PIN correcto mientras dure el bloqueo');
+    });
+
+    it('restablecer el PIN quita el bloqueo y el nivel acumulado', async () => {
+      const { hashPin } = await import('../src/auth/pin-hasher');
+      const created = await app.prisma.user.create({
+        data: {
+          username: 'nivel',
+          name: 'Nivel',
+          role: 'VENDEDOR',
+          passwordHash: await hashPin('2468'),
+          lockLevel: 2,
+          lockedUntil: new Date(Date.now() + 3_600_000),
+        },
+      });
+      assert.equal((await app.request('POST', `/users/${created.id}/reset-pin`, { pin: '5791' })).status, 200);
+      const after = await app.prisma.user.findUniqueOrThrow({ where: { id: created.id } });
+      assert.equal(after.lockLevel, 0);
+      assert.equal(after.lockedUntil, null);
+    });
+
     it('un acierto reinicia la cuenta de fallos', async () => {
       const { hashPin } = await import('../src/auth/pin-hasher');
       await app.prisma.user.create({ data: { username: 'reinicia', name: 'Reinicia', role: 'VENDEDOR', passwordHash: await hashPin('2468') } });

@@ -13,9 +13,21 @@ export const ROLE_LABELS: Record<Role, string> = { ADMIN: 'Administrador', VENDE
 export const PIN_MIN_LENGTH = 4;
 export const PIN_MAX_LENGTH = 6;
 
-/** After this many wrong PINs in a row the user is locked for LOCK_MINUTES. */
+/** After this many wrong PINs in a row the user is locked (see lockMinutesFor). */
 export const MAX_FAILED_LOGINS = 5;
-export const LOCK_MINUTES = 10;
+
+/**
+ * Progressive lock (2026-11-25, owner's decision): the 1st lock lasts 10 minutes, the 2nd 30, the 3rd and later 60.
+ * It goes back to the start after a successful sign-in or a new PIN. Guessing a PIN by brute force becomes useless.
+ */
+export const LOCK_STEPS_MINUTES = [10, 30, 60] as const;
+const LONGEST_LOCK_MINUTES = 60;
+
+/** Minutes of the next lock, given how many locks in a row the account already had. */
+export function lockMinutesFor(previousLocks: number): number {
+  const step = Math.min(Math.max(0, Math.trunc(previousLocks) || 0), LOCK_STEPS_MINUTES.length - 1);
+  return LOCK_STEPS_MINUTES[step] ?? LONGEST_LOCK_MINUTES;
+}
 
 const DIGITS = '0123456789';
 
