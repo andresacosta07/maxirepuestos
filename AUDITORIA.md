@@ -109,6 +109,8 @@
 - **Corrección:** un único ayudante de invalidación con todas las claves dependientes de stock/ventas/caja; en caja, `refetch` antes de confirmar el cierre (o `refetchInterval` en `useCashDay`/`useCashMonth`).
 
 ### M-8 · En Ventas, el botón «Ver venta y cobrar» queda tapado por el botón «?» y por los avisos — VERIFICADO (código)
+
+> **Estado: CORREGIDO (2026-11-25).** Componente `components/BottomBar.tsx`: publica su altura en `--bottom-bar`; el botón «?», los avisos y el espacio final de la página suben esa altura. El menú lateral publica su ancho en `--nav-width` y la barra empieza ahí (z-20, bajo el menú). Verificado en el navegador con una copia aislada: PC con menú fijo y recogido, y celular (390 px): ni el «?» ni los avisos tocan la barra y el centro de «Ver venta y cobrar» es el botón; sin barra, todo vuelve a su lugar.
 - **Dónde:** `features/sales/SalesPage.tsx:69-83` (barra `fixed bottom-0 z-30`), `apps/web/src/App.tsx:186-201` (botón «?» `fixed bottom-5 right-5 z-30`, dibujado después), `components/Toast.tsx:32` (avisos abajo, 5 s, `pointer-events-auto`).
 - **Riesgo:** en PC el «?» tapa parte del botón de cobrar; en el celular, tras cada «Agregar», el aviso cubre la barra 5 s. La barra empieza en `md:left-[4.5rem]` y con el menú fijo (16rem) tapa su parte inferior (SOSPECHA visual). *Nota: el estilo del «?» se cambió hoy, pero su posición —y por tanto el choque— ya existía.*
 - **Corrección:** ocultar o subir el «?» mientras se muestra la barra; subir los avisos cuando haya barra; que la barra empiece donde termina el menú.

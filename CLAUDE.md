@@ -119,7 +119,7 @@ pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web
 - Dependencias: pocas, mantenidas y con versión fija; correr `npm audit` al cerrar cada fase.
 - Principio de mínimo privilegio y revisar seguridad antes de cerrar cada fase (checklist en el resumen de la fase).
 
-- Interfaz (2026-11-25, decisión del usuario): nada encima de las pantallas que empuje el contenido hacia abajo. El tema claro/oscuro está en el menú lateral (junto a «Cambiar mi PIN») y la guía es un botón flotante «?» abajo a la derecha (`data-tour="help"`); `main` deja espacio abajo para que no tape botones.
+- Interfaz (2026-11-25, decisión del usuario): nada encima de las pantallas que empuje el contenido hacia abajo. Barras fijas abajo: SIEMPRE con `components/BottomBar` (publica `--bottom-bar`; el «?», los avisos y el `pb` de `main` lo usan; empieza en `--nav-width`, que publica el Sidebar). El tema claro/oscuro está en el menú lateral (junto a «Cambiar mi PIN») y la guía es un botón flotante «?» abajo a la derecha (`data-tour="help"`); `main` deja espacio abajo para que no tape botones.
 
 ## Identidad visual
 Primario #F8323F, secundario #1134C3, títulos en Blouse Regular; logos en /Img. Tokens en apps/web/src/theme.

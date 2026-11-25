@@ -29,7 +29,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" role="status" aria-live="polite">
+      {/* Above a bottom bar when there is one (--bottom-bar), so a notice never covers its buttons. */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-bar,0px)+1rem)] z-[60] flex flex-col items-center gap-2 px-4"
+        role="status"
+        aria-live="polite"
+      >
         {items.map((t) => (
           <div
             key={t.id}

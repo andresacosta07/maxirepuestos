@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatCop } from '@maxi/shared';
+import { BottomBar } from '../../components/BottomBar';
 import { TagIcon } from '../../components/Icons';
 import { Tabs } from '../../components/Tabs';
 import { useToast } from '../../components/Toast';
@@ -67,7 +68,7 @@ export function SalesPage() {
       {tab === 'sell' ? <ProductLookup onAdd={add} /> : <SalesHistory />}
 
       {tab === 'sell' && count > 0 && !open && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 py-3 shadow-pop backdrop-blur md:left-[4.5rem]">
+        <BottomBar label="Venta actual">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
             <p className="text-sm">
               <strong>
@@ -79,7 +80,7 @@ export function SalesPage() {
               Ver venta y cobrar
             </button>
           </div>
-        </div>
+        </BottomBar>
       )}
 
       {open && <SaleDialog draft={draft} setDraft={setDraft} onClose={() => setOpen(false)} onSaved={saved} />}

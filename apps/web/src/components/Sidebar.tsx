@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react';
+import { useLayoutEffect, useState, type ComponentType } from 'react';
 import { APP_NAME, ROLE_LABELS, type Role } from '@maxi/shared';
 import { ChangePinDialog } from '../features/users/UserDialogs';
 import { useAuth, useUser } from '../lib/auth';
@@ -43,6 +43,8 @@ const ITEMS: readonly Item[] = [
 ];
 
 const PINNED_KEY = 'maxi.nav.pinned';
+/** CSS variable with the width the menu takes from the page (used by BottomBar). */
+const NAV_WIDTH_VAR = '--nav-width';
 
 function readPinned(): boolean {
   try {
@@ -261,6 +263,11 @@ export function Sidebar({ route, pending, bills, api }: SidebarProps) {
   const [pinned, setPinned] = useState(readPinned);
   const [hover, setHover] = useState(false);
   const expanded = pinned || hover;
+
+  // The width the menu takes from the page (not the hover overlay): bars fixed at the bottom start right after it.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty(NAV_WIDTH_VAR, pinned ? '16rem' : '4.5rem');
+  }, [pinned]);
 
   function togglePinned() {
     setPinned((value) => {

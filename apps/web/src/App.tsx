@@ -158,7 +158,8 @@ export function App() {
         </div>
       )}
 
-      <main id="contenido" className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 md:pt-8">
+      {/* Bottom space: the floating guide button, plus a bottom bar when there is one (--bottom-bar), never cover the end of the page. */}
+      <main id="contenido" className="min-w-0 flex-1 px-4 pb-[calc(6rem+var(--bottom-bar,0px))] pt-6 sm:px-8 md:pt-8">
         <div className="mx-auto max-w-6xl">
           <Suspense fallback={<div className="skeleton h-72 w-full" aria-label="Cargando la pantalla" />}>
             {route === 'ventas' ? (
@@ -182,7 +183,7 @@ export function App() {
         </div>
       </main>
 
-      {/* The guide: a small floating button in the corner, so nothing pushes the page down. */}
+      {/* The guide: a small floating button in the corner, so nothing pushes the page down. Above a bottom bar when there is one. */}
       {screen && !tourOpen && (
         <button
           type="button"
@@ -190,7 +191,7 @@ export function App() {
           data-tour="help"
           aria-label="Abrir la guía de esta pantalla"
           title="Guía de esta pantalla"
-          className="group fixed bottom-5 right-5 z-30 flex h-11 min-w-11 items-center justify-center rounded-full border border-accent/40 bg-surface px-3 text-accent shadow-pop transition-all hover:border-accent hover:bg-accent-soft focus-visible:bg-accent-soft"
+          className="group fixed bottom-[calc(var(--bottom-bar,0px)+1.25rem)] right-5 z-30 flex h-11 min-w-11 items-center justify-center rounded-full border border-accent/40 bg-surface px-3 text-accent shadow-pop transition-all hover:border-accent hover:bg-accent-soft focus-visible:bg-accent-soft"
         >
           <HelpIcon size={20} strokeWidth={2.5} />
           {/* Hidden until hover/focus; its left margin appears with it, so the "?" stays centered in the circle. */}
