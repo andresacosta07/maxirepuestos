@@ -11,6 +11,7 @@ import {
   type SalePaymentCreateInput,
   type SaleVoidInput,
 } from '@maxi/shared';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Roles } from '../auth/decorators';
@@ -18,6 +19,12 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SalesService } from './sales.service';
 
 const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
+
+/**
+ * The price check shows the profit (so the cost can be worked out): its own limit per address, generous for selling
+ * (it is asked again for every price typed and for every line when the sale is reviewed) but slow for going through the catalog.
+ */
+export const PRICE_CHECKS_PER_MINUTE = 60;
 
 /** Sales are for the salesperson and the administrator. Responses never include the cost of a part. */
 @Roles('ADMIN', 'VENDEDOR')
@@ -35,6 +42,7 @@ export class SalesController {
     return this.sales.list(query);
   }
 
+  @Throttle({ default: { limit: PRICE_CHECKS_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(200)
   @Post('price-check')
   priceCheck(@Body(new ZodValidationPipe(priceCheckSchema)) body: PriceCheckInput) {

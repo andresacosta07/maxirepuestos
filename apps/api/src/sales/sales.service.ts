@@ -60,12 +60,18 @@ export class SalesService {
   async priceCheck(input: PriceCheckInput) {
     const product = await this.prisma.product.findFirst({ where: { id: input.productId, isActive: true }, select: { salePrice: true, costWithIva: true } });
     if (!product) throw new NotFoundException('Producto no encontrado');
+    const user = currentUser();
+    // The profit lets one work out the cost (owner's decision to show it anyway, M-1 of AUDITORIA.md): every check made by a
+    // salesperson is recorded, so an unusual number of checks can be noticed. The record never has the cost or the profit.
+    if (user?.role === 'VENDEDOR') {
+      await this.audit.log({ entity: 'Product', entityId: input.productId, action: 'PRICE_CHECK', userId: user.id, changes: { unitPrice: input.unitPrice } });
+    }
     const profit = profitOf(input.unitPrice, product.costWithIva ?? 0);
     return {
       listPrice: product.salePrice,
       profitAmount: profit.amount,
       profitPct: profit.pct,
-      allowed: profit.amount >= 0 || currentUser()?.role === 'ADMIN',
+      allowed: profit.amount >= 0 || user?.role === 'ADMIN',
     };
   }
 

@@ -60,24 +60,32 @@
 ## MEDIA
 
 ### M-1 · `POST /sales/price-check` le da al vendedor el costo exacto de cualquier producto — VERIFICADO
+
+> **Estado: MITIGADO (2026-11-25), riesgo aceptado por el dueño.** Decidió que el vendedor siga viendo la utilidad en pesos y %. Se agregó un límite propio (60 consultas por minuto por dirección) y cada consulta del vendedor queda en la auditoría (`PRICE_CHECK`, sin costo ni utilidad). 3 pruebas en `apps/api/test/price-check-guard.test.ts`.
 - **Dónde:** `apps/api/src/sales/sales.service.ts:60-70` (ruta abierta al vendedor en `sales.controller.ts:39`).
 - **Evidencia:** devuelve `profitAmount = unitPrice − costWithIva` para cualquier `productId` activo; `costo = precio − profitAmount`.
 - **Riesgo:** el «solo mientras edita el precio» lo impone la pantalla, no la API. Con su sesión, un vendedor puede recorrer `/catalog/products` y consultar price-check producto por producto (límite general 120/min): obtiene el costo de todo el inventario en minutos. Contradice la regla principal de CLAUDE.md («el vendedor nunca ve el costo»), aunque la excepción fue aprobada.
 - **Corrección (decisión del dueño):** devolver solo `allowed` y un % redondeado o un rango (nunca pesos exactos); límite propio (`@Throttle`, p. ej. 20/min); auditar las consultas del vendedor o aceptarlas solo para productos en una venta en curso.
 
 ### M-2 · El bloqueo tras 5 PIN fallidos se puede saltar con peticiones simultáneas, y permite bloquear al administrador a voluntad — VERIFICADO (lectura de código; no se ejecutó el ataque)
+
+> **Estado: CORREGIDO (2026-11-25).** Contadores con `updateMany` atómicos (condición en el WHERE): una ráfaga de 12 intentos simultáneos bloquea exactamente una vez (antes nunca bloqueaba) y un PIN correcto que llega con la cuenta ya bloqueada se rechaza. Bloqueo progresivo 10/30/60 min (decisión del dueño; `User.lockLevel`, migración `20261204000000_progressive_lock`). El bloqueo intencional del ADMIN por otra persona sigue siendo posible, pero ahora es más costoso; el PIN de 6 dígitos para ADMIN se descartó. 5 pruebas nuevas.
 - **Dónde:** `apps/api/src/auth/auth.service.ts:69-89`.
 - **Evidencia:** se lee `failedLogins`, se verifica el PIN con bcrypt (decenas de ms) y se escribe un valor fijo `failedLogins: failed` (no un incremento atómico). N peticiones simultáneas leen el mismo valor y el contador sube 1 por ráfaga. No hay prueba de concurrencia del bloqueo en `apps/api/test/auth.test.ts`.
 - **Riesgo:** con ráfagas de 10 (el límite por IP/min) salen ~50 intentos por ciclo en vez de 5: un PIN de 4 dígitos cae en uno o dos días en vez de semanas. El atacante realista es alguien de dentro que conoce el usuario del ADMIN. Además cualquiera en la LAN puede dejar al ADMIN bloqueado 10 min indefinidamente.
 - **Corrección:** incremento atómico (`updateMany … { failedLogins: { increment: 1 } }` y releer) antes de verificar; bloqueo progresivo; PIN de 6 dígitos para ADMIN; prueba con `Promise.all` de N intentos fallidos.
 
 ### M-3 · Un `BACKUP_KEEP` vacío, 0 o mal escrito borra todas las copias automáticas — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-25).** `parseBackupKeep` / `autoBackupsToDelete` en `packages/shared/src/backups.ts` con pruebas: un valor inválido avisa y conserva 30; nunca se borra la copia recién creada. De paso: las copias automáticas llevan milisegundos (`backupFileName`), porque dos en el mismo segundo fallaban.
 - **Dónde:** `scripts/backup.mjs:10` (`Number(process.env.BACKUP_KEEP ?? 30)`) y `:40` (`backups.slice(KEEP_LAST)`).
 - **Evidencia:** `Number('abc')` = NaN y `Number('')` = 0; `slice(NaN)` y `slice(0)` devuelven toda la lista → se borran todas, incluida la que se acaba de crear.
 - **Riesgo:** un error de tipeo en `.env` elimina silenciosamente todo el historial de copias automáticas.
 - **Corrección:** validar entero ≥ 1 (si no, usar 30 y avisar) y no borrar nunca la copia recién creada. Igual para `THROTTLE_LIMIT`/`AUTH_THROTTLE_LIMIT` (ver M-18).
 
 ### M-4 · `.gitignore` no excluye el Excel real ni la configuración local, justo antes de la fase GitHub — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-25)** al crear el repositorio Git. Además se encontró que la regla `backups/` (sin barra inicial) excluía también el código de `apps/api/src/backups`: ahora `/data/`, `/backups/` y `/logs/` solo aplican en la raíz. Las migraciones van con `-text` en `.gitattributes` (Prisma guarda su checksum). Verificado con un clon limpio que compila.
 - **Dónde:** `.gitignore` (16 líneas; solo ignora `Docs/~$*`). Quedarían versionados `docs/INVENTARIO MAXIREPUESTOS.xlsm` (413 KB, inventario real con costos y proveedores), `.claude/settings.local.json` y `.vscode/`.
 - **Riesgo:** al primer `git add .` + `push` (peor si el repositorio es público) se publican costos y proveedores del negocio.
 - **Corrección:** añadir `docs/*.xls*`, `.claude/settings.local.json`, `.vscode/`, `*.db-wal`, `*.db-shm`; revisar `git status` antes del primer commit.
@@ -88,6 +96,8 @@
 - **Corrección:** migración nueva que amplíe el `WHEN` (incluyendo `OLD.voidedAt IS NOT NULL` y comparaciones con `IS NOT` para los NULL) + prueba.
 
 ### M-6 · Después de actualizar el código, `start.bat` sigue usando la compilación vieja — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-25).** `scripts/build-check.mjs` compara una huella del contenido de los fuentes con `apps/api/dist/build-hash.txt` (último paso de `npm run build`); `start.bat` compila si cambió. Probado: sin huella → compila; recién compilado → al día; con un archivo cambiado → compila.
 - **Dónde:** `scripts/start.bat` (solo compila si falta `apps\web\dist\index.html` o `apps\api\dist\main.js`), mientras `serve.mjs` sí aplica las migraciones nuevas.
 - **Riesgo:** base con esquema nuevo + código viejo. Si una migración añade una columna obligatoria, ventas o cierres fallan con errores genéricos.
 - **Corrección:** compilar cuando el código sea más nuevo que `dist` (marca de versión) o documentar «actualizar = `npm run build` y luego `start.bat`» de forma visible.
@@ -104,6 +114,8 @@
 - **Corrección:** ocultar o subir el «?» mientras se muestra la barra; subir los avisos cuando haya barra; que la barra empiece donde termina el menú.
 
 ### M-9 · No hay registro persistente de errores — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-25).** `serve.mjs` guarda la salida en `logs/app-AAAA-MM-DD.log` (30 días, sin colores); `UnexpectedErrorFilter` registra una línea segura por error inesperado (de Prisma solo el código) y responde el 500 genérico. 4 pruebas + prueba real de `serve.mjs` en un puerto aparte.
 - **Dónde:** `apps/api/src` no tiene filtro global de excepciones ni logger configurado (solo el `Logger` de backups y `console.log` en `main.ts`).
 - **Evidencia:** Nest escribe los 500 en la consola de `start.bat`; al cliente responde un mensaje genérico (correcto, con prueba).
 - **Riesgo:** al cerrar la ventana o reiniciar el PC se pierde el rastro de cualquier fallo; no hay forma de diagnosticar «ayer falló una venta». SOSPECHA aparte: los errores de Prisma sin manejar pueden incluir argumentos (teléfonos de clientes) en la consola.
