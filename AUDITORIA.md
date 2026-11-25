@@ -149,6 +149,8 @@
 - **Corrección:** exportar los tipos de respuesta desde shared y declarar el retorno de cada serializador con `satisfies`.
 
 ### M-15 · Contraste insuficiente: «Total activo» en tema oscuro y bordes de los campos — VERIFICADO (cálculo WCAG)
+
+> **Estado: PARCIAL (2026-11-25).** «Total activo» corregido: además del contraste en oscuro, en modo CLARO salía en blanco (texto blanco sobre blanco) porque `.card` está fuera de las capas de Tailwind y su `background` le ganaba al degradado. Ahora usa el azul de marca fijo (#1134c3, 9,1:1) sin `.card`. Falta: el borde de los campos (`--input-line`).
 - **Dónde:** `features/cash/CashPage.tsx:79-82` (blanco sobre `#7c98ff` = **2.69:1**, `text-white/80` = 2.25:1); `theme/theme.css:18,44,286` (borde `.input` `--line` sobre `--surface` = **1.28:1** claro / 1.33:1 oscuro; WCAG 1.4.11 pide 3:1).
 - **Riesgo:** el número más importante de la caja es difícil de leer en oscuro; en un local con mucha luz no se distinguen los campos.
 - **Corrección:** usar el azul de marca `#1134c3` fijo en esa tarjeta (9.1:1); token `--input-line` (p. ej. `#8b92a8`, ≥ 3:1).

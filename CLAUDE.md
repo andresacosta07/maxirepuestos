@@ -121,6 +121,8 @@ pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web
 
 - Interfaz (2026-11-25, decisión del usuario): nada encima de las pantallas que empuje el contenido hacia abajo. Barras fijas abajo: SIEMPRE con `components/BottomBar` (publica `--bottom-bar`; el «?», los avisos y el `pb` de `main` lo usan; empieza en `--nav-width`, que publica el Sidebar). El tema claro/oscuro está en el menú lateral (junto a «Cambiar mi PIN») y la guía es un botón flotante «?» abajo a la derecha (`data-tour="help"`); `main` deja espacio abajo para que no tape botones.
 
+- CSS: `.card` (theme.css) está FUERA de las capas de Tailwind y gana a cualquier utilidad `bg-*`/`from-*`: una tarjeta con fondo propio (degradado, color) NO usa `.card`, sino `rounded-2xl border shadow-[var(--elev-card)]` + su fondo.
+
 ## Identidad visual
 Primario #F8323F, secundario #1134C3, títulos en Blouse Regular; logos en /Img. Tokens en apps/web/src/theme.
 

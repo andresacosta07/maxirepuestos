@@ -76,7 +76,11 @@ function Summary({ overview, onLunch }: { overview: ConfiguredOverview; onLunch:
   return (
     <div className="space-y-3" data-tour="cash-summary">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="card bg-gradient-to-br from-[var(--color-accent)] to-[#0b2490] p-4 text-white">
+        {/*
+          Not `.card`: its background (outside Tailwind's layers) would win over the gradient and leave white text on white.
+          Brand blue fixed in BOTH themes: white on #1134c3 = 9.1:1 (the lighter dark-mode accent gave only 2.7:1).
+        */}
+        <div className="rounded-2xl border border-transparent bg-gradient-to-br from-[#1134c3] to-[#0b2490] p-4 text-white shadow-[var(--elev-card)]">
           <p className="text-sm text-white/80">Total activo (según el sistema)</p>
           <p className="tabular text-3xl font-bold">{formatCop(overview.totalAsset)}</p>
           <p className="text-xs text-white/80">Toda la plata del negocio: efectivo + cuentas</p>

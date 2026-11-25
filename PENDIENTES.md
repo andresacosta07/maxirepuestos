@@ -29,7 +29,7 @@
 
 ### Uso diario
 - [ ] **M-7** Pantallas que no se actualizan solas: una venta no refresca «Ventas realizadas», el número de «Pedidos» ni la caja; recibir un pedido no refresca cuentas por pagar. Importante para cerrar caja mientras el vendedor vende.
-- [ ] **M-15** Contraste: «Total activo» en tema oscuro y borde de los campos.
+- [ ] **M-15** Contraste del borde de los campos («Total activo» ya corregido).
 - [ ] **M-16** Pantallas de Configuración, Caja y Cuentas por pagar que no avisan si falla la carga.
 - [ ] **M-17** Foco del teclado en diálogos, menú del celular y selectores.
 - [ ] M-19 (peticiones dobles al filtrar), M-20 («Por pedir» con muchas filas; revisar al cargar el Excel real), M-21 (pedidos realizados: máximo 50).
