@@ -246,6 +246,8 @@
 
 ## Orden sugerido para corregir
 
+> Lo que sigue pendiente, con casillas para ir marcando, está en [PENDIENTES.md](PENDIENTES.md).
+
 1. **Antes de instalar en el PC del taller:** A-1, A-2, M-3, M-6, M-9 (operación segura: cambiar de PC, restaurar, copias, actualizar, logs).
 2. **Antes de subir a GitHub:** M-4.
 3. **Decisión del dueño + seguridad:** M-1 (cuánto ve el vendedor), M-2 (bloqueo atómico), B-2, B-4.

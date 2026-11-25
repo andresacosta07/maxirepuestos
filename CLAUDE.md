@@ -125,6 +125,8 @@ pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web
 Primario #F8323F, secundario #1134C3, títulos en Blouse Regular; logos en /Img. Tokens en apps/web/src/theme.
 
 ## Forma de trabajo
+- PENDIENTES: `PENDIENTES.md` (raíz) lista lo que falta, en orden; el detalle de cada hallazgo está en `AUDITORIA.md`. Al corregir uno, marcarlo en ambos.
+- GIT: un commit por corrección (convencional, en español la descripción). Antes de cada commit: lint, format:check, tsc y tests.
 - Una fase a la vez: al terminar, explicar en español qué se hizo, cómo probarlo (pasos exactos para Windows/PowerShell) y esperar aprobación.
 - El usuario es principiante con el stack: dar comandos exactos y qué verificar.
 - ANTES de cada acción que requiera aprobación del usuario (ejecutar comandos, instalar paquetes, auditorías, borrar/sobrescribir archivos), explicar en ESPAÑOL, en lenguaje sencillo, QUÉ se va a hacer y POR QUÉ. Nunca lanzar un comando de aprobación sin esa explicación previa.
