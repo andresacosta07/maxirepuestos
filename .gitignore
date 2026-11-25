@@ -12,8 +12,9 @@ dist-test/
 !.env.example
 
 # Datos del negocio: la base de datos, sus archivos auxiliares y las copias.
-data/
-backups/
+# La barra inicial = SOLO las carpetas de la raíz (sin ella también se excluiría el código de apps/api/src/backups).
+/data/
+/backups/
 *.db
 *.db-journal
 *.db-wal
@@ -26,7 +27,7 @@ docs/*.xlsm
 docs/~$*
 
 # Registros
-logs/
+/logs/
 *.log
 
 # Configuración local de cada equipo y de las herramientas

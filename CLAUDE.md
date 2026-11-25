@@ -104,7 +104,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - Versiones fijadas (sin ^). Node 26 en uso; si algo falla por Node, usar Node 22 LTS.
 - Credenciales: 
 pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web (pantalla «Bienvenido»). PIN y sesiones: ver «Autenticación y roles».
-- Backups: `npm run backup` (ver Docs/BACKUP.md). Restaurar con scripts/restore.ps1 con la API detenida.
+- Backups: `npm run backup` (ver Docs/BACKUP.md). Restaurar con scripts/restore.ps1 con la API detenida: delega en apps/api/src/cli/restore-backup.ts → `restoreOffline` (backups/offline-restore.ts, con prueba): lee DATABASE_URL/PORT/BACKUP_DIR del .env, se niega si algo escucha en PORT o hay una restauración pendiente, revisa la copia (`inspectBackup`), guarda la base actual con VACUUM INTO (incluye lo que solo está en el -wal; si no se puede leer, copia .db/-wal/-shm tal cual a una carpeta) y solo entonces borra -wal/-shm y pone la copia. Nunca borrar un -wal sin haberlo guardado antes.
 
 ## Buenas prácticas y seguridad (SIEMPRE, en todo el código)
 - Código limpio: funciones pequeñas con una sola responsabilidad, nombres claros, sin duplicar lógica (reutilizar packages/shared), sin código muerto ni secretos en el código.

@@ -42,12 +42,14 @@ Register-ScheduledTask -TaskName "MaxiRepuestos Backup" -Action $accion -Trigger
 Para quitarlo: `Unregister-ScheduledTask -TaskName "MaxiRepuestos Backup" -Confirm:$false`
 
 ## Restaurar por comandos (si la app no arranca)
-1. Detén la app (`Ctrl+C` en la ventana de `start.bat`).
-2. Ejecuta:
+1. Detén la app (`Ctrl+C` en la ventana de `start.bat`). Si sigue encendida, el comando no hace nada.
+2. En PowerShell, dentro de la carpeta del proyecto, ejecuta:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\maxirepuestos-AAAA-MM-DDTHH-MM-SS.db
 ```
-3. Inicia la app de nuevo (`npm run dev`). La base actual se guarda antes como `maxirepuestos.db.antes-de-restaurar-...`.
+3. Inicia la app con **`scripts\start.bat`** (aplica las actualizaciones de la base si la copia es de una versión anterior) y vuelve a iniciar sesión.
+
+Antes de cambiar nada, el comando revisa que la copia esté sana y sea de MAXIREPUESTOS, y guarda lo que había en una copia «antes de restaurar» en la carpeta de copias (aparece en *Configuración › Copias de seguridad*, así que se puede deshacer). Esa copia incluye **también lo último registrado** que SQLite aún tenía en el archivo `maxirepuestos.db-wal`. Si la base actual está tan dañada que no se puede leer, guarda sus archivos tal cual en una carpeta `...-antes-de-restaurar-archivos`. La base y el puerto se leen del `.env`.
 
 ## Probar que el backup sirve
 Haz un backup, restáuralo (con la API detenida), inicia la app y comprueba que ves tus productos. Un backup que nunca se probó no es un backup.
