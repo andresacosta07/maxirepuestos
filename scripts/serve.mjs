@@ -2,14 +2,52 @@
 //  1. If a restore was requested from the app (data/restore-pending.json), it swaps the database file BEFORE anything opens it.
 //  2. Applies the database migrations (a copy made by an older version gets the new tables).
 //  3. Runs the API. When the API exits with code 75 (restore requested), it goes back to step 1; any other exit ends.
+// Everything the app prints is also kept in logs/app-YYYY-MM-DD.log (Bogotá day, 30 days), so errors survive closing the window.
 // Usage: node --env-file=.env scripts/serve.mjs
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RESTART_EXIT_CODE = 75;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const LOG_DIR = join(root, 'logs');
+const LOG_KEEP_DAYS = 30;
+const DAY_MS = 86_400_000;
+const ANSI_COLORS = /\x1b\[[0-9;]*m/g; // eslint-disable-line no-control-regex -- removes the console colors from the file
+/** The calendar day in Bogotá (UTC-5, no daylight saving), like the rest of the app. */
+const bogotaDay = (time = Date.now()) => new Date(time - 5 * 3_600_000).toISOString().slice(0, 10);
+
+/** Appends to today's log. A log problem (full disk…) must never stop the app. */
+function writeLog(text) {
+  try {
+    mkdirSync(LOG_DIR, { recursive: true });
+    appendFileSync(join(LOG_DIR, `app-${bogotaDay()}.log`), text.replace(ANSI_COLORS, ''));
+  } catch {
+    // ignored on purpose
+  }
+}
+
+const mark = (message) => writeLog(`\n=== ${new Date().toISOString()} · ${message} ===\n`);
+
+/** Deletes the logs older than LOG_KEEP_DAYS (only files named app-YYYY-MM-DD.log). */
+function pruneLogs() {
+  if (!existsSync(LOG_DIR)) return;
+  const oldest = bogotaDay(Date.now() - LOG_KEEP_DAYS * DAY_MS);
+  for (const name of readdirSync(LOG_DIR)) {
+    const day = /^app-(\d{4}-\d{2}-\d{2})\.log$/.exec(name)?.[1];
+    if (day && day < oldest) rmSync(join(LOG_DIR, name), { force: true });
+  }
+}
+
+/** Shows the app's output in the window AND keeps it in the log. */
+function tee(stream, target) {
+  stream.on('data', (chunk) => {
+    target.write(chunk);
+    writeLog(chunk.toString());
+  });
+}
 
 function databasePath() {
   const url = process.env.DATABASE_URL ?? '';
@@ -32,17 +70,28 @@ function applyPendingRestore() {
   for (const extra of [`${db}-wal`, `${db}-shm`]) rmSync(extra, { force: true });
   copyFileSync(source, db);
   rmSync(marker);
-  console.log(`[RESTAURAR] Base restaurada desde ${source}. Lo anterior quedó guardado en backups\\${safety}.`);
+  const message = `[RESTAURAR] Base restaurada desde ${source}. Lo anterior quedó guardado en backups\\${safety}.`;
+  console.log(message);
+  writeLog(`${message}\n`);
 }
 
 function migrate() {
-  const result = spawnSync('npm', ['run', 'db:deploy', '-w', '@maxi/api'], { cwd: root, stdio: 'inherit', shell: true });
+  const result = spawnSync('npm', ['run', 'db:deploy', '-w', '@maxi/api'], { cwd: root, stdio: ['inherit', 'pipe', 'pipe'], shell: true });
+  process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
+  writeLog(`${result.stdout ?? ''}${result.stderr ?? ''}`);
   if (result.status !== 0) throw new Error('No se pudieron aplicar las actualizaciones de la base de datos.');
 }
 
 function runApi() {
   return new Promise((done) => {
-    const child = spawn(process.execPath, ['apps/api/dist/main.js'], { cwd: root, stdio: 'inherit', env: { ...process.env, MAXI_SUPERVISED: '1' } });
+    const child = spawn(process.execPath, ['apps/api/dist/main.js'], {
+      cwd: root,
+      stdio: ['inherit', 'pipe', 'pipe'],
+      env: { ...process.env, MAXI_SUPERVISED: '1' },
+    });
+    tee(child.stdout, process.stdout);
+    tee(child.stderr, process.stderr);
     const stop = () => child.kill('SIGINT');
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
@@ -54,10 +103,18 @@ function runApi() {
   });
 }
 
-for (;;) {
-  applyPendingRestore();
-  migrate();
-  const code = await runApi();
-  if (code !== RESTART_EXIT_CODE) process.exit(code);
-  console.log('Reiniciando la aplicación...');
+pruneLogs();
+try {
+  for (;;) {
+    mark('arrancando la aplicación');
+    applyPendingRestore();
+    migrate();
+    const code = await runApi();
+    mark(`la aplicación se detuvo (código ${code})`);
+    if (code !== RESTART_EXIT_CODE) process.exit(code);
+    console.log('Reiniciando la aplicación...');
+  }
+} catch (error) {
+  writeLog(`ERROR: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+  throw error;
 }

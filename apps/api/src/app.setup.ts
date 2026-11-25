@@ -4,6 +4,7 @@ import compression from 'compression';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { requestContextMiddleware } from './auth/request-context';
+import { UnexpectedErrorFilter } from './common/unexpected-error.filter';
 
 interface SetupOptions {
   corsOrigins: string[];
@@ -14,6 +15,8 @@ interface SetupOptions {
 /** Everything the running app needs besides its modules (shared by main.ts and the integration tests). */
 export function configureApp(app: NestExpressApplication, { corsOrigins, webDist }: SetupOptions): void {
   app.setGlobalPrefix('api');
+  // Unexpected errors: one safe line in the log (route, person, what failed) and a generic 500 to the client.
+  app.useGlobalFilters(new UnexpectedErrorFilter(app.getHttpAdapter()));
   // Smaller transfers over the LAN / VPN (the web app is one big script and the lists are long JSON).
   app.use(compression());
   // What the API returns is private (prices, sales, cash): the browser must not keep it in its cache (shared computers).

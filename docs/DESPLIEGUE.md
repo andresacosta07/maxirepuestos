@@ -74,6 +74,10 @@ Nadie más puede entrar, porque la app nunca queda publicada en internet.
 2. Detén la app (`Ctrl+C`), copia/actualiza los archivos del proyecto y ejecuta `npm install` si cambiaron dependencias.
 3. Ejecuta `npm test` (todo debe pasar) y luego `scripts\start.bat`: **detecta solo que el código cambió y vuelve a compilar** (compara el contenido de los archivos con el de la última compilación, así que también sirve si copiaste los archivos desde otro PC), aplica las migraciones y arranca.
 
+## Si algo falla: los registros
+
+Todo lo que la app muestra en la ventana de `start.bat` queda guardado también en `logs\app-AAAA-MM-DD.log` (un archivo por día, se conservan 30 días), aunque cierres la ventana o se reinicie el PC. Cada error inesperado deja una línea con la hora, la acción (por ejemplo `POST /api/sales`), quién la hizo y qué falló, sin datos de clientes. Si algo no funciona, abre el archivo del día y comparte esas líneas.
+
 ## 7. Mover la app a otro PC
 
 1. En el PC viejo: `npm run backup` y copia el proyecto (sin `node_modules`), el archivo de `backups\` **y el archivo `.env`**.
