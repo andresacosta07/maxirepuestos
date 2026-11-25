@@ -24,4 +24,10 @@ if ($text -match '(?m)^AUTH_SECRET=.*$') {
   $text = $text.TrimEnd() + "`r`nAUTH_SECRET=$secret`r`n"
 }
 [IO.File]::WriteAllText($env_file, $text, (New-Object Text.UTF8Encoding($false)))
-Write-Host "Se genero un AUTH_SECRET nuevo en .env. No lo compartas ni lo cambies: si lo cambias, nadie podra entrar con su PIN actual (un administrador tendria que restablecerlos)."
+Write-Host "Se genero un AUTH_SECRET nuevo en .env. No lo compartas ni lo cambies: si lo cambias, nadie podra entrar con su PIN actual."
+Write-Host ""
+Write-Host "IMPORTANTE si la base de datos viene de OTRO PC (mudanza o restauracion):" -ForegroundColor Yellow
+Write-Host "  con este secreto nuevo los PIN de siempre NO van a funcionar. Lo correcto es cerrar esta ventana," -ForegroundColor Yellow
+Write-Host "  copiar aqui el archivo .env del PC anterior y volver a arrancar." -ForegroundColor Yellow
+Write-Host "  Si ya no tienes ese .env: npm run admin:reset-pin -- <usuario>   (ver docs\BACKUP.md)" -ForegroundColor Yellow
+Write-Host ""

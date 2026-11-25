@@ -34,8 +34,8 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    // Scripts y seed muestran su progreso por consola.
-    files: ['scripts/**', 'apps/api/prisma/seed.ts', 'apps/api/src/main.ts'],
+    // Scripts, seed y herramientas de línea de comandos muestran su resultado por consola.
+    files: ['scripts/**', 'apps/api/prisma/seed.ts', 'apps/api/src/main.ts', 'apps/api/src/cli/**'],
     rules: { 'no-console': 'off' },
   },
   {

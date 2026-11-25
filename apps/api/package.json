@@ -10,7 +10,8 @@
     "db:generate": "node --env-file=../../.env ../../node_modules/prisma/build/index.js generate",
     "db:migrate": "node --env-file=../../.env ../../node_modules/prisma/build/index.js migrate dev",
     "db:deploy": "node --env-file=../../.env ../../node_modules/prisma/build/index.js migrate deploy",
-    "db:seed": "tsx --env-file=../../.env prisma/seed.ts"
+    "db:seed": "tsx --env-file=../../.env prisma/seed.ts",
+    "admin:reset-pin": "tsx --env-file=../../.env src/cli/reset-admin-pin.ts"
   },
   "dependencies": {
     "@maxi/shared": "0.1.0",

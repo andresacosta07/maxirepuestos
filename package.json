@@ -12,6 +12,7 @@
     "test": "npm run test --workspaces --if-present",
     "db:migrate": "npm run db:migrate -w @maxi/api",
     "db:seed": "npm run db:seed -w @maxi/api",
+    "admin:reset-pin": "npm run admin:reset-pin -w @maxi/api --",
     "backup": "node --env-file=.env scripts/backup.mjs",
     "db:reset-operational": "node --env-file=.env scripts/reset-operational-data.mjs",
     "lint": "eslint .",

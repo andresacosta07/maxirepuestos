@@ -40,6 +40,8 @@
 ## ALTA
 
 ### A-1 · Seguir la guía para cambiar de PC deja a todos sin poder entrar — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-25).** Guía §7 y tabla de variables corregidas; aviso en `ensure-env.ps1` al crear un secreto nuevo; aviso en Configuración › Copias de seguridad; `npm run admin:reset-pin -- <usuario>` (`apps/api/src/auth/emergency-pin.ts`, `src/cli/reset-admin-pin.ts`) con 5 pruebas en `apps/api/test/emergency-pin.test.ts`. Detecta la app encendida comprobando el puerto (no la respuesta).
 - **Dónde:** `docs/DESPLIEGUE.md:81` («`copy .env.example .env`» en el PC nuevo); `scripts/ensure-env.ps1` genera entonces un `AUTH_SECRET` nuevo.
 - **Evidencia:** los PIN se guardan como bcrypt(HMAC(AUTH_SECRET, PIN)). Con otro secreto ningún PIN coincide; la pantalla «Bienvenido» no aparece porque ya hay usuarios, y no existe ningún script de recuperación. `docs/BACKUP.md:56` sí dice copiar el `.env`: las dos guías se contradicen. Las copias de la app no incluyen el `.env`.
 - **Riesgo:** el día que se cambie el PC (o se dañe el disco sin copia aparte del `.env`), los datos están, pero nadie puede entrar y se necesita intervención técnica.

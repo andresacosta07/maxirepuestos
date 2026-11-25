@@ -178,6 +178,10 @@ export function BackupsTab() {
             Las copias quedan en <code className="rounded bg-surface-2 px-1">{data?.folder ?? '…'}</code>. Descarga de vez en cuando una y guárdala fuera de
             este computador (USB o nube): si el disco se daña, esa es la que te salva.
           </p>
+          <p className="text-muted">
+            Guarda también, aparte y en privado, el archivo <code className="rounded bg-surface-2 px-1">.env</code> de la carpeta del sistema: las copias no lo
+            incluyen y sin él los PIN no funcionan en otro computador.
+          </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => create.mutate()} disabled={create.isPending}>
           <PlusIcon size={18} /> {create.isPending ? 'Creando…' : 'Crear copia ahora'}

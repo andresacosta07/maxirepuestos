@@ -53,4 +53,13 @@ powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\max
 Haz un backup, restáuralo (con la API detenida), inicia la app y comprueba que ves tus productos. Un backup que nunca se probó no es un backup.
 
 ## Importante: guarda también el archivo .env
-Los PIN de los usuarios solo funcionan con el `AUTH_SECRET` que está en `.env` (no en la base de datos). Si restauras un backup en otro PC, copia también ese `.env`; con otro secreto nadie podría entrar con su PIN actual (un administrador tendría que restablecerlos, y si no queda ninguno hay que volver a crear la cuenta). Guarda una copia del `.env` en un lugar privado, **nunca** en un sitio público ni en git.
+Los PIN de los usuarios solo funcionan con el `AUTH_SECRET` que está en `.env` (no en la base de datos ni en las copias). Si restauras un backup en otro PC, copia también ese `.env`; con otro secreto nadie podría entrar con su PIN actual. Guarda una copia del `.env` en un lugar privado (USB, nube personal) junto con tus copias, **nunca** en un sitio público ni en git (git ya lo ignora).
+
+## Emergencia: ningún administrador puede entrar
+Sirve si todos los administradores olvidaron su PIN, o si se perdió el `.env` y se creó un `AUTH_SECRET` nuevo. Se hace **en el PC servidor**:
+1. Detén la app (`Ctrl+C` en la ventana de `start.bat`). Con la app encendida el comando no hace nada.
+2. En PowerShell, dentro de la carpeta del proyecto: `npm run admin:reset-pin` muestra los administradores activos.
+3. `npm run admin:reset-pin -- <usuario>` (por ejemplo `npm run admin:reset-pin -- andres`) muestra un **PIN temporal** de 6 números.
+4. Arranca con `scripts\start.bat`, entra con ese usuario y ese PIN, y cámbialo enseguida con **«Cambiar mi PIN»**. Si los demás tampoco pueden entrar, restablece su PIN en *Configuración › Usuarios*.
+
+El cambio queda en la auditoría (sin el PIN) y cierra las sesiones abiertas de ese usuario. Solo funciona con administradores activos.

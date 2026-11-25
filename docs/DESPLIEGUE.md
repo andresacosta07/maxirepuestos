@@ -31,7 +31,7 @@ La primera vez que abras la app (en el navegador) verás la pantalla **«Bienven
 - **Administrador:** puede todo.
 - **Vendedor:** solo entra al módulo de Ventas.
 
-Si alguien olvida su PIN, un administrador se lo restablece en *Configuración › Usuarios › Restablecer PIN*. Tras 5 PIN equivocados seguidos, la cuenta se bloquea 10 minutos (el administrador también puede desbloquearla restableciendo el PIN). Si se pierde la cuenta de **todos** los administradores, hay que restaurar un backup.
+Si alguien olvida su PIN, un administrador se lo restablece en *Configuración › Usuarios › Restablecer PIN*. Tras 5 PIN equivocados seguidos, la cuenta se bloquea 10 minutos (el administrador también puede desbloquearla restableciendo el PIN). Si **ningún** administrador puede entrar (todos olvidaron el PIN, o cambió el `AUTH_SECRET`), usa el restablecimiento de emergencia en el PC servidor: ver [BACKUP.md](BACKUP.md#emergencia-ningún-administrador-puede-entrar).
 
 ## 2. Abrirla desde otros equipos del taller (misma red Wi-Fi o cable)
 
@@ -77,10 +77,12 @@ Nadie más puede entrar, porque la app nunca queda publicada en internet.
 
 ## 7. Mover la app a otro PC
 
-1. En el PC viejo: `npm run backup` y copia el proyecto (sin `node_modules`) y el archivo de `backups\`.
-2. En el PC nuevo: instala Node, copia el proyecto, `npm install`, `copy .env.example .env`, `npm run build`.
+1. En el PC viejo: `npm run backup` y copia el proyecto (sin `node_modules`), el archivo de `backups\` **y el archivo `.env`**.
+2. En el PC nuevo: instala Node, copia el proyecto, `npm install`, **pega el `.env` del PC viejo en la carpeta del proyecto** (NO lo crees desde `.env.example`: su `AUTH_SECRET` es el que hace funcionar los PIN) y `npm run build`.
 3. Restaura el backup con la app detenida: `powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\<archivo>.db`.
 4. Arranca con `scripts\start.bat`. Deja **un solo** PC como principal para no tener dos bases distintas.
+
+Si perdiste el `.env` del PC viejo, la información no se pierde, pero los PIN dejan de funcionar: arranca una vez con `start.bat` (crea un secreto nuevo), detenla y usa `npm run admin:reset-pin -- <usuario>` (ver [BACKUP.md](BACKUP.md#emergencia-ningún-administrador-puede-entrar)); luego restablece el PIN de los demás en *Configuración › Usuarios*.
 
 ## 8. Nube (más adelante)
 
@@ -90,6 +92,7 @@ Solo tiene sentido cuando existan usuarios y contraseñas. Requiere un servidor 
 
 | Variable | Para qué |
 |---|---|
+| `AUTH_SECRET` | Secreto que protege los PIN y las sesiones. Lo crea `start.bat` la primera vez. **No lo cambies ni lo compartas; guárdalo con tus copias.** Si cambia, nadie entra con su PIN (ver la emergencia en BACKUP.md). |
 | `PORT` | Puerto de la app (por defecto 3000). |
 | `DATABASE_URL` | Ruta de la base de datos SQLite. |
 | `CORS_ORIGINS` | Orígenes permitidos (solo hace falta en desarrollo: `http://localhost:5173`). |
