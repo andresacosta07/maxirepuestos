@@ -11,7 +11,7 @@
 ## 1. Antes de usar la app en el taller
 
 - [ ] Abrir `scripts\start.bat` una vez: compila y aplica la migración `20261204000000_progressive_lock` (copia previa: `backups\maxirepuestos-2026-11-25T21-08-14-618.db`). Entrar, vender una prueba y revisar que exista `logs\app-AAAA-MM-DD.log`.
-- [ ] Instalación en el PC del taller ([docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)): backup diario (`scripts\schedule-backup.ps1`), `BACKUP_DIR` en otro disco o carpeta sincronizada, firewall (`scripts\allow-lan-access.ps1`), arranque automático (`scripts\install-autostart.ps1`) y, si se quiere entrar desde casa, Tailscale.
+- [x] Acceso remoto con Tailscale y firewall solo en redes privadas (2026-11-25; ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) §5).
 - [ ] Guardar una copia del `.env` aparte y en privado (USB o nube personal): sin él los PIN no funcionan en otro PC.
 
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
@@ -44,6 +44,14 @@
 ## 3. Siguientes fases del proyecto
 
 - [ ] Cargar el Excel real del inventario. Antes: exportar el inventario actual, crear los proveedores (la importación ya no los crea) y limpiar la base de pruebas.
+
+## 4. Al final (cuando estén el inventario real y los pendientes de la auditoría)
+
+Decisión del usuario (2026-11-25): la instalación definitiva se hace al terminar todo lo anterior. Guía: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+- [ ] Arranque automático al encender el PC: `scripts\install-autostart.ps1`.
+- [ ] Backup diario agendado: `scripts\schedule-backup.ps1`, con `BACKUP_DIR` en otro disco o en una carpeta sincronizada.
+- [ ] Marcar como **Privada** la red Wi-Fi del taller (para que los equipos del taller entren por la red local, además de Tailscale).
 
 ## Decisiones ya tomadas (no son pendientes)
 
