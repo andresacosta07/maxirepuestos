@@ -13,6 +13,8 @@ if ($Remove) {
 }
 $script = Join-Path $PSScriptRoot 'backup.ps1'
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`""
+# Con -File, «Monday,Tuesday» llega como un solo texto: se separa por comas.
+$Days = @($Days | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $trigger = if ($Days.Count -gt 0) { New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Days -At $At } else { New-ScheduledTaskTrigger -Daily -At $At }
 # StartWhenAvailable: si el PC estaba apagado a esa hora, hace el backup en cuanto se enciende.
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries
