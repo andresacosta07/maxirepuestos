@@ -200,6 +200,33 @@ describe('inicio de sesión con PIN', () => {
       assert.equal(after.lockedUntil, null);
     });
 
+    it('«Cambiar mi PIN» cuenta los PIN actuales equivocados: al 5.º bloquea la cuenta y cierra su sesión', async () => {
+      const { hashPin } = await import('../src/auth/pin-hasher');
+      await app.prisma.user.create({ data: { username: 'intruso', name: 'Sesión abierta', role: 'VENDEDOR', passwordHash: await hashPin('2468') } });
+      const session = app.newClient();
+      assert.equal((await session.signIn('intruso', '2468')).status, 200);
+
+      const tryPin = (currentPin: string) => session.request('POST', '/auth/change-pin', { currentPin, newPin: '5791' });
+      for (let i = 1; i <= 4; i++) {
+        const wrong = await tryPin('1357');
+        assert.equal(wrong.status, 401, `intento ${i}`);
+        assert.match(wrong.body.message, /PIN actual no es correcto/);
+      }
+      const locked = await tryPin('1357');
+      assert.equal(locked.status, 429);
+      assert.match(locked.body.message, /Espera 10 minutos/);
+
+      assert.equal((await session.request('GET', '/auth/me')).status, 401, 'la sesión donde probaban PIN se cierra');
+      assert.equal((await app.newClient().signIn('intruso', '2468')).status, 429, 'ni con el PIN correcto mientras dure el bloqueo');
+
+      const user = await app.prisma.user.findUniqueOrThrow({ where: { username: 'intruso' } });
+      const failed = await app.prisma.auditLog.count({ where: { entityId: user.id, action: 'CHANGE_PIN_FAILED' } });
+      const lock = await app.prisma.auditLog.findFirstOrThrow({ where: { entityId: user.id, action: 'LOGIN_LOCKED' } });
+      assert.equal(failed, 4);
+      assert.equal(JSON.parse(lock.changes ?? '{}').via, 'change-pin');
+      assert.equal(await app.prisma.user.count({ where: { username: 'intruso', passwordHash: user.passwordHash } }), 1, 'el PIN no cambió');
+    });
+
     it('un acierto reinicia la cuenta de fallos', async () => {
       const { hashPin } = await import('../src/auth/pin-hasher');
       await app.prisma.user.create({ data: { username: 'reinicia', name: 'Reinicia', role: 'VENDEDOR', passwordHash: await hashPin('2468') } });

@@ -77,7 +77,7 @@ export class AuthService {
     }
     if (isLocked(user.lockedUntil)) throw tooManyAttempts(minutesLeft(user.lockedUntil));
 
-    if (!(await verifyPin(input.pin, user.passwordHash))) return this.wrongPin(user.id, client);
+    if (!(await verifyPin(input.pin, user.passwordHash))) return this.wrongPin(user.id, client, FROM_LOGIN);
 
     // Signs in only if, by now, nobody locked the account (another attempt may have reached the limit meanwhile).
     const unlocked = await this.prisma.user.updateMany({ where: { id: user.id, ...NOT_LOCKED() }, data: { failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
@@ -87,15 +87,18 @@ export class AuthService {
     return session;
   }
 
-  /** Counts one wrong PIN (atomically) and locks the account when it reaches the limit. Always throws. */
-  private async wrongPin(userId: string, client: ClientInfo): Promise<never> {
+  /**
+   * Counts one wrong PIN (atomically) and locks the account when it reaches the limit. Always throws.
+   * Shared by the sign-in and «Cambiar mi PIN» (B-4 of AUDITORIA.md): the same five tries, the same progressive lock.
+   */
+  private async wrongPin(userId: string, client: ClientInfo, source: WrongPinSource): Promise<never> {
     const counted = await this.prisma.user.updateMany({ where: { id: userId, ...NOT_LOCKED() }, data: { failedLogins: { increment: 1 } } });
     if (counted.count === 0) throw tooManyAttempts(await this.lockMinutesLeft(userId)); // already locked meanwhile
 
     const { failedLogins, lockLevel } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { failedLogins: true, lockLevel: true } });
     if (failedLogins < MAX_FAILED_LOGINS) {
-      await this.audit.log({ entity: 'User', entityId: userId, action: 'LOGIN_FAILED', userId, ip: client.ip });
-      throw new UnauthorizedException(BAD_CREDENTIALS);
+      await this.audit.log({ entity: 'User', entityId: userId, action: source.failedAction, userId, ip: client.ip });
+      throw new UnauthorizedException(source.wrongMessage);
     }
 
     const minutes = lockMinutesFor(lockLevel);
@@ -105,7 +108,16 @@ export class AuthService {
       data: { failedLogins: 0, lockLevel: { increment: 1 }, lockedUntil: new Date(Date.now() + minutes * 60_000) },
     });
     if (locked.count === 1) {
-      await this.audit.log({ entity: 'User', entityId: userId, action: 'LOGIN_LOCKED', userId, ip: client.ip, changes: { minutes, lockLevel: lockLevel + 1 } });
+      // Locked while signed in (someone is trying PINs on an open session): that session must not keep working either.
+      if (source.closeSessionsOnLock) await this.prisma.session.deleteMany({ where: { userId } });
+      await this.audit.log({
+        entity: 'User',
+        entityId: userId,
+        action: 'LOGIN_LOCKED',
+        userId,
+        ip: client.ip,
+        changes: { minutes, lockLevel: lockLevel + 1, via: source.via },
+      });
     }
     throw tooManyAttempts(locked.count === 1 ? minutes : await this.lockMinutesLeft(userId));
   }
@@ -140,7 +152,8 @@ export class AuthService {
   /** The person changes their own PIN: it asks for the current one, and every OTHER session of theirs is closed. */
   async changePin(user: SessionUser, currentToken: string | null, input: ChangePinInput, ip?: string): Promise<void> {
     const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-    if (!(await verifyPin(input.currentPin, row.passwordHash))) throw new UnauthorizedException('El PIN actual no es correcto');
+    if (isLocked(row.lockedUntil)) throw tooManyAttempts(minutesLeft(row.lockedUntil));
+    if (!(await verifyPin(input.currentPin, row.passwordHash))) return this.wrongPin(user.id, { ip }, FROM_CHANGE_PIN);
     const passwordHash = await hashPin(input.newPin);
     const keep = currentToken ? hashToken(currentToken) : '';
     await this.prisma.$transaction(async (tx) => {
@@ -160,6 +173,21 @@ export class AuthService {
     return { user: toSessionUser(user), token, maxAgeMs: SESSION_MS };
   }
 }
+
+interface WrongPinSource {
+  via: 'login' | 'change-pin';
+  failedAction: 'LOGIN_FAILED' | 'CHANGE_PIN_FAILED';
+  wrongMessage: string;
+  closeSessionsOnLock: boolean;
+}
+
+const FROM_LOGIN: WrongPinSource = { via: 'login', failedAction: 'LOGIN_FAILED', wrongMessage: BAD_CREDENTIALS, closeSessionsOnLock: false };
+const FROM_CHANGE_PIN: WrongPinSource = {
+  via: 'change-pin',
+  failedAction: 'CHANGE_PIN_FAILED',
+  wrongMessage: 'El PIN actual no es correcto',
+  closeSessionsOnLock: true,
+};
 
 /** The WHERE part that matches an account that is not locked right now. */
 const NOT_LOCKED = () => ({ OR: [{ lockedUntil: null }, { lockedUntil: { lte: new Date() } }] });
