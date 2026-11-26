@@ -190,6 +190,8 @@
 - **Corrección:** validar todo `process.env` con Zod en `config.ts` (la API no arranca si es inválido) y documentarlo; `CORS_ORIGINS` vacío en producción.
 
 ### M-19 · Peticiones dobles o inválidas al cambiar filtros — VERIFICADO (código) · el 400 en Historial: SOSPECHA
+
+> **Estado: CORREGIDO (2026-11-26).** Hook `lib/usePageFor` (con prueba): la página vuelve a 1 en el mismo render cuando cambian los filtros, en Inventario, consulta del vendedor, Ventas realizadas e Historial; en Historial el tipo se limpia en el mismo clic que cambia la pestaña. Verificado en el navegador: de página 3, un cambio de filtro hace UNA petición (página 1); cambiar de pestaña con un tipo elegido no pide un tipo inválido.
 - **Dónde:** `features/inventory/InventoryPage.tsx:129`, `features/catalog/ProductLookup.tsx:49`, `features/sales/SalesHistory.tsx:22`, `features/history/HistoryPage.tsx:121-122` (reinician la página/tipo con `useEffect`, después del render).
 - **Riesgo:** con página > 1, cada cambio de filtro hace dos peticiones; en Historial, al cambiar de pestaña con un tipo elegido, se pide un `source` inválido y puede verse un error un instante.
 - **Corrección:** reiniciar página/tipo dentro del mismo `onChange`.

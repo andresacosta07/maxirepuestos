@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePageFor } from '../../lib/usePageFor';
 import { ChevronIcon, SearchIcon } from '../../components/Icons';
 import { Select, type Option } from '../../components/Select';
 import { formatInt } from '../../lib/format';
@@ -37,16 +38,18 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
   const [filters, setFilters] = useState<SellerFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<SellerSort>('sku');
   const [dir, setDir] = useState<'asc' | 'desc'>('asc');
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const q = useDebounced(filters.q);
+  // Cualquier cambio de filtro vuelve a la primera página (en el mismo render, sin petición doble). Se usa la búsqueda CON pausa
+  // (q), no lo que se va escribiendo, para no pedir de más con cada tecla.
+  const [page, setPage] = usePageFor(
+    JSON.stringify([q, filters.categoryId, filters.brandId, filters.positionId, filters.sideId, filters.status, filters.inStock, pageSize]),
+  );
   const lists = useSellerFilterLists();
   const products = useSellerProducts({ ...filters, q, sort, dir, page, pageSize });
   const hasFilters = Object.values(filters).some((v) => v !== '' && v !== false);
-
-  useEffect(() => setPage(1), [q, filters.categoryId, filters.brandId, filters.positionId, filters.sideId, filters.status, filters.inStock, pageSize]);
 
   const set = <K extends keyof SellerFilters>(key: K, value: SellerFilters[K]) => setFilters((f) => ({ ...f, [key]: value }));
   const toggleSort = (field: SellerSort) => {

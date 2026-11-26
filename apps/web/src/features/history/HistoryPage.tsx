@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { usePageFor } from '../../lib/usePageFor';
 import { MOVEMENT_TYPES, MOVEMENT_TYPE_LABELS, PRICE_SOURCES, PRICE_SOURCE_LABELS, type MovementType, type PriceSource } from '@maxi/shared';
 import { ChevronIcon, SearchIcon } from '../../components/Icons';
 import { Tabs } from '../../components/Tabs';
@@ -106,10 +107,10 @@ export function HistoryPage() {
   const [type, setType] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const q = useDebounced(search);
+  const [page, setPage] = usePageFor(JSON.stringify([q, type, from, to, kind]));
   const filters: HistoryFilters = { q, kind: type, from, to, page };
   const invalidRange = from !== '' && to !== '' && from > to;
   const effective = invalidRange ? { ...filters, from: '', to: '' } : filters;
@@ -118,8 +119,11 @@ export function HistoryPage() {
   const prices = useGlobalPriceHistory(effective, kind === 'prices');
   const active = kind === 'movements' ? movements : prices;
 
-  useEffect(() => setPage(1), [q, type, from, to, kind]);
-  useEffect(() => setType(''), [kind]);
+  // Cada pestaña tiene sus propios tipos: se limpia en el mismo clic (antes, un useEffect pedía primero un tipo que no existe).
+  const changeKind = (next: Kind) => {
+    setKind(next);
+    setType('');
+  };
 
   const hasFilters = search !== '' || type !== '' || from !== '' || to !== '';
   const clear = () => {
@@ -137,7 +141,7 @@ export function HistoryPage() {
       </div>
 
       <div data-tour="history-tabs">
-        <Tabs tabs={TABS} active={kind} onChange={(id) => setKind(id as Kind)} label="Tipo de historial" idPrefix="history" />
+        <Tabs tabs={TABS} active={kind} onChange={(id) => changeKind(id as Kind)} label="Tipo de historial" idPrefix="history" />
       </div>
 
       <section className="card" aria-label="Historial" id={`history-panel-${kind}`} role="tabpanel" aria-labelledby={`history-tab-${kind}`}>

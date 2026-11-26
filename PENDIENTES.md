@@ -22,7 +22,7 @@
 ### Integridad de los datos
 
 ### Uso diario
-- [ ] M-19 (peticiones dobles al filtrar), M-20 («Por pedir» con muchas filas; revisar al cargar el Excel real), M-21 (pedidos realizados: máximo 50).
+- [ ] M-20 («Por pedir» con muchas filas; revisar al cargar el Excel real), M-21 (pedidos realizados: máximo 50).
 
 ### Mantenimiento
 - [ ] **M-11 / M-12** La utilidad de una venta y la vista previa del cierre están calculadas fuera de `packages/shared`.

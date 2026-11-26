@@ -14,6 +14,7 @@ import {
   type SortField,
   type StatusFilter,
 } from '../../lib/queries';
+import { usePageFor } from '../../lib/usePageFor';
 import { ImportDialog } from './ImportDialog';
 import { ProductFormDialog } from './ProductFormDialog';
 import { ProductDialog } from './product/ProductDialog';
@@ -105,7 +106,6 @@ export function InventoryPage() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState<SortField>('sku');
   const [dir, setDir] = useState<'asc' | 'desc'>('asc');
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -114,6 +114,8 @@ export function InventoryPage() {
   const searchInput = useRef<HTMLInputElement>(null);
 
   const q = useDebounced(search);
+  // Cualquier cambio de filtro vuelve a la primera página (en el mismo render, sin petición doble).
+  const [page, setPage] = usePageFor(JSON.stringify([q, filters, pageSize]));
   const activeFilters: ProductFilters = { q, ...filters };
   const hasFilters = search.trim() !== '' || Object.values(filters).some((v) => v !== '' && v !== false);
 
@@ -125,10 +127,7 @@ export function InventoryPage() {
   const onOrder = useProductCount('ON_ORDER');
   const catalogs = useCatalogs();
 
-  // Any filter change goes back to the first page.
-  useEffect(() => setPage(1), [q, filters.categoryId, filters.brandId, filters.supplierId, filters.status, filters.includeInactive, pageSize]);
-
-  // "/" jumps to the search box (like many modern apps).
+  // «/» salta al buscador (como en muchas apps modernas).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' || isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;

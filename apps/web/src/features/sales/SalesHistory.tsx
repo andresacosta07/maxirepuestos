@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePageFor } from '../../lib/usePageFor';
 import { SALE_STATUSES, SALE_STATUS_LABELS, formatCop } from '@maxi/shared';
 import { ChevronIcon, SearchIcon, TagIcon } from '../../components/Icons';
 import { dash, formatDateTime, formatInt } from '../../lib/format';
@@ -14,12 +15,11 @@ export function SalesHistory() {
   const [filters, setFilters] = useState<SaleFilters>(EMPTY);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const q = useDebounced(filters.q);
-  const sales = useSales({ ...filters, q });
+  // Cualquier cambio de filtro vuelve a la primera página (en el mismo render, sin petición doble).
+  const [page, setPage] = usePageFor(JSON.stringify([q, filters.from, filters.to, filters.status]));
+  const sales = useSales({ ...filters, q, page });
   const hasFilters = filters.q !== '' || filters.from !== '' || filters.to !== '' || filters.status !== '';
   const invalidRange = filters.from !== '' && filters.to !== '' && filters.from > filters.to;
-
-  // Any filter change goes back to the first page.
-  useEffect(() => setFilters((f) => (f.page === 1 ? f : { ...f, page: 1 })), [q, filters.from, filters.to, filters.status]);
 
   const set = (patch: Partial<SaleFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const data = sales.data;
@@ -166,20 +166,20 @@ export function SalesHistory() {
             <button
               type="button"
               className="btn btn-secondary !min-h-9 !px-2"
-              onClick={() => set({ page: filters.page - 1 })}
-              disabled={filters.page <= 1}
+              onClick={() => setPage(page - 1)}
+              disabled={page <= 1}
               aria-label="Página anterior"
             >
               <ChevronIcon direction="left" />
             </button>
             <span className="tabular min-w-16 text-center">
-              {filters.page} / {pages}
+              {page} / {pages}
             </span>
             <button
               type="button"
               className="btn btn-secondary !min-h-9 !px-2"
-              onClick={() => set({ page: filters.page + 1 })}
-              disabled={filters.page >= pages}
+              onClick={() => setPage(page + 1)}
+              disabled={page >= pages}
               aria-label="Página siguiente"
             >
               <ChevronIcon direction="right" />
