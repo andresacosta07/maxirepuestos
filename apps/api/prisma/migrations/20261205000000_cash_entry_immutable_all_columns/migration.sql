@@ -1,7 +1,7 @@
--- M-5 of AUDITORIA.md: a cash movement can only be VOIDED, once. The previous rule only watched amount, day, account and type,
--- so at database level a movement could be "un-voided" or moved to another sale, bill, group or source.
--- Now: every column except the three "voided" ones is frozen, and those three can only go from empty to filled, one time.
--- (No table is rebuilt: only this trigger changes.)
+-- M-5 de AUDITORIA.md: un movimiento de caja solo se puede ANULAR, una vez. La regla anterior solo vigilaba valor, día, cuenta
+-- y tipo, así que en la base se podía «des-anular» un movimiento o cambiarlo a otra venta, factura, grupo u origen.
+-- Ahora: todas las columnas quedan congeladas salvo las tres de anulación, que solo pasan de vacías a llenas, una vez.
+-- (No se reconstruye ninguna tabla: solo cambia este trigger.)
 DROP TRIGGER IF EXISTS "CashEntry_immutable";
 
 CREATE TRIGGER "CashEntry_immutable"
@@ -18,9 +18,9 @@ WHEN NEW."amount" IS NOT OLD."amount"
   OR NEW."payableId" IS NOT OLD."payableId"
   OR NEW."createdById" IS NOT OLD."createdById"
   OR NEW."createdAt" IS NOT OLD."createdAt"
-  -- Already voided: nothing changes any more (no "un-void", no new reason).
+  -- Ya anulado: no cambia nada más (no se «des-anula» ni se cambia el motivo).
   OR OLD."voidedAt" IS NOT NULL
-  -- Not voided yet: the "voided" columns only change together with voidedAt (the void itself).
+  -- Aún sin anular: las columnas de anulación solo cambian junto con voidedAt (la anulación misma).
   OR (NEW."voidedAt" IS NULL AND (NEW."voidedById" IS NOT OLD."voidedById" OR NEW."voidReason" IS NOT OLD."voidReason"))
 BEGIN
   SELECT RAISE(ABORT, 'CashEntry solo se puede anular (una vez), no editar');

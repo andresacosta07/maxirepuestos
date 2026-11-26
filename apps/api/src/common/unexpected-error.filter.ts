@@ -8,8 +8,8 @@ const MAX_MESSAGE = 300;
 const firstLine = (text: string): string => (text.split('\n').find((line) => line.trim() !== '') ?? '').trim().slice(0, MAX_MESSAGE);
 
 /**
- * One line that says WHAT failed, safe to keep in the log files: never the request body, and for database errors only their
- * code (Prisma messages can quote the query with customer data such as phones or plates).
+ * Una línea que dice QUÉ falló, segura para guardar en los registros: nunca el cuerpo de la petición y, de los errores de base
+ * de datos, solo su código (los mensajes de Prisma pueden citar la consulta con datos de clientes, como teléfonos o placas).
  */
 export function describeError(error: unknown): { line: string; stack?: string } {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -26,9 +26,10 @@ export function describeError(error: unknown): { line: string; stack?: string } 
 }
 
 /**
- * Prisma codes that mean "the database was busy, nothing was saved, try again": P1008 operation timed out, P2024 no free
- * connection in time, P2028 the transaction could not start or expired, P2034 write conflict. SQLite allows one writer at a
- * time, so a long operation (recalculating every price, a big import) can make a sale wait past the limit.
+ * Códigos de Prisma que significan «la base estaba ocupada, no se guardó nada, inténtalo de nuevo»: P1008 la operación tardó
+ * demasiado, P2024 no hubo conexión libre a tiempo, P2028 la transacción no pudo empezar o venció, P2034 choque de escrituras.
+ * SQLite admite un solo escritor a la vez: una operación larga (recalcular todos los precios, una importación grande) puede
+ * hacer esperar a una venta más allá del límite.
  */
 const BUSY_CODES = new Set(['P1008', 'P2024', 'P2028', 'P2034']);
 const BUSY_TEXT = /database is locked|SQLITE_BUSY|Socket timeout/i;
@@ -42,9 +43,9 @@ export function isDatabaseBusy(error: unknown): boolean {
 }
 
 /**
- * Unexpected errors (not the HttpExceptions the services throw on purpose): logged once with the route and the person,
- * and answered with the same generic 500 as Nest's default (no stack, no SQL, no paths). Everything else is Nest's default.
- * A busy database (B-14 of AUDITORIA.md) answers 503 with a message the person can act on.
+ * Errores inesperados (no las HttpException que los servicios lanzan a propósito): se registran una vez con la ruta y la
+ * persona, y se responde el mismo 500 genérico de Nest (sin pila, sin SQL, sin rutas). Todo lo demás sigue igual que en Nest.
+ * Con la base ocupada (B-14 de AUDITORIA.md) responde 503 con un mensaje que la persona puede seguir.
  */
 @Catch()
 export class UnexpectedErrorFilter extends BaseExceptionFilter {

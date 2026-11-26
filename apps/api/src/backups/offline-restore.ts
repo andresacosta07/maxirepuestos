@@ -7,28 +7,29 @@ import { inspectBackup, newBackupName, RESTORE_HISTORY_NAME } from './backup-fil
 export class OfflineRestoreError extends Error {}
 
 export interface OfflineRestorePaths {
-  /** The copy to bring back. */
+  /** La copia que se va a poner. */
   source: string;
-  /** The database file the app uses (from DATABASE_URL). */
+  /** El archivo de base de datos que usa la app (de DATABASE_URL). */
   database: string;
-  /** Where the safety copy and the restore history go (BACKUP_DIR). */
+  /** Dónde quedan la copia previa y el historial de restauraciones (BACKUP_DIR). */
   backupFolder: string;
 }
 
 export interface OfflineRestoreResult {
-  /** Where the data that was there before is kept (a .db the app can restore, or a folder with the raw files). */
+  /** Dónde quedó lo que había antes (un .db que la app puede restaurar, o una carpeta con los archivos tal cual). */
   safety: string | null;
-  /** true = the safety copy is a raw copy of the files because SQLite could not read the current database. */
+  /** true = la copia previa son los archivos tal cual, porque SQLite no pudo leer la base actual. */
   rawSafety: boolean;
 }
 
 const SQLITE_SIDE_FILES = ['-wal', '-shm'] as const;
 
 /**
- * Restores a copy WITH THE APP STOPPED (scripts/restore.ps1), for when the app does not start.
- * Unlike a plain file copy, nothing recent is lost: the last sales may still be only in the "-wal" side file, so the safety copy
- * is made by SQLite itself (VACUUM INTO reads the -wal too). If SQLite cannot read the current database (damaged), the untouched
- * .db, -wal and -shm files are kept in a folder instead. Only then are the side files removed and the copy put in place.
+ * Restaura una copia CON LA APP DETENIDA (scripts/restore.ps1), para cuando la app no arranca.
+ * A diferencia de copiar el archivo, no se pierde nada reciente: las últimas ventas pueden estar todavía solo en el archivo
+ * auxiliar «-wal», así que la copia previa la hace SQLite mismo (VACUUM INTO también lee el -wal). Si SQLite no puede leer la
+ * base actual (dañada), se guardan intactos sus archivos .db, -wal y -shm en una carpeta. Solo entonces se borran los
+ * archivos auxiliares y se pone la copia.
  */
 export function restoreOffline({ source, database, backupFolder }: OfflineRestorePaths): OfflineRestoreResult {
   if (resolve(source).toLowerCase() === resolve(database).toLowerCase()) {
@@ -50,8 +51,8 @@ export function restoreOffline({ source, database, backupFolder }: OfflineRestor
 }
 
 /**
- * Saves what is there now, including what is still only in the -wal file. The ORIGINAL files are never opened with SQLite
- * (opening a damaged database can make SQLite delete its -wal): they are copied untouched first, and SQLite works on a second copy.
+ * Guarda lo que hay ahora, incluido lo que solo está en el archivo -wal. Los archivos ORIGINALES nunca se abren con SQLite
+ * (abrir una base dañada puede hacer que SQLite borre su -wal): primero se copian intactos y SQLite trabaja sobre otra copia.
  */
 function keepCurrent(database: string, backupFolder: string): OfflineRestoreResult {
   const target = join(backupFolder, newBackupName('-antes-de-restaurar'));
@@ -70,8 +71,8 @@ function keepCurrent(database: string, backupFolder: string): OfflineRestoreResu
 }
 
 /**
- * A restored copy carries the sessions that were open on its date: they must not work again, everyone signs in again
- * (scripts/serve.mjs does the same for a restore requested from the app).
+ * Una copia restaurada trae las sesiones que estaban abiertas en su fecha: no deben volver a servir, todos inician sesión de
+ * nuevo (scripts/serve.mjs hace lo mismo cuando la restauración se pide desde la app).
  */
 export function closeAllSessions(database: string): void {
   const db = new DatabaseSync(database);
@@ -83,7 +84,7 @@ export function closeAllSessions(database: string): void {
   }
 }
 
-/** Copies the .db and its side files (as they are) into a folder; returns the path of the copied .db. */
+/** Copia el .db y sus archivos auxiliares (tal cual) a una carpeta; devuelve la ruta del .db copiado. */
 function copyDatabaseFiles(database: string, folder: string): string {
   mkdirSync(folder, { recursive: true });
   for (const suffix of ['', ...SQLITE_SIDE_FILES]) {
@@ -93,7 +94,7 @@ function copyDatabaseFiles(database: string, folder: string): string {
   return join(folder, basename(database));
 }
 
-/** A clean single-file copy made by SQLite itself (it reads the -wal too). false = SQLite cannot read the database. */
+/** Una copia limpia en un solo archivo hecha por SQLite (también lee el -wal). false = SQLite no puede leer la base. */
 function vacuumInto(file: string, target: string): boolean {
   try {
     const db = new DatabaseSync(file);

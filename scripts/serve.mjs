@@ -1,9 +1,9 @@
-// Starts MAXIREPUESTOS and keeps it running: the launcher used by start.bat and `npm run start`.
-//  1. If a restore was requested from the app (data/restore-pending.json), it swaps the database file BEFORE anything opens it.
-//  2. Applies the database migrations (a copy made by an older version gets the new tables).
-//  3. Runs the API. When the API exits with code 75 (restore requested), it goes back to step 1; any other exit ends.
-// Everything the app prints is also kept in logs/app-YYYY-MM-DD.log (Bogotá day, 30 days), so errors survive closing the window.
-// Usage: node --env-file=.env scripts/serve.mjs
+// Arranca MAXIREPUESTOS y lo mantiene corriendo: es el lanzador que usan start.bat y `npm run start`.
+//  1. Si desde la app se pidió restaurar una copia (data/restore-pending.json), cambia el archivo de la base ANTES de que nada lo abra.
+//  2. Aplica las migraciones de la base (una copia hecha por una versión anterior recibe las tablas nuevas).
+//  3. Corre la API. Si la API sale con el código 75 (restauración pedida), vuelve al paso 1; cualquier otra salida termina.
+// Todo lo que muestra la app queda también en logs/app-AAAA-MM-DD.log (día de Bogotá, 30 días), para no perder los errores al cerrar la ventana.
+// Uso: node --env-file=.env scripts/serve.mjs
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -17,22 +17,22 @@ const LOG_DIR = join(root, 'logs');
 const LOG_KEEP_DAYS = 30;
 const DAY_MS = 86_400_000;
 const ANSI_COLORS = /\x1b\[[0-9;]*m/g; // eslint-disable-line no-control-regex -- removes the console colors from the file
-/** The calendar day in Bogotá (UTC-5, no daylight saving), like the rest of the app. */
+/** El día calendario en Bogotá (UTC-5, sin horario de verano), igual que en el resto de la app. */
 const bogotaDay = (time = Date.now()) => new Date(time - 5 * 3_600_000).toISOString().slice(0, 10);
 
-/** Appends to today's log. A log problem (full disk…) must never stop the app. */
+/** Agrega al registro de hoy. Un problema con el registro (disco lleno…) nunca debe detener la app. */
 function writeLog(text) {
   try {
     mkdirSync(LOG_DIR, { recursive: true });
     appendFileSync(join(LOG_DIR, `app-${bogotaDay()}.log`), text.replace(ANSI_COLORS, ''));
   } catch {
-    // ignored on purpose
+    // se ignora a propósito
   }
 }
 
 const mark = (message) => writeLog(`\n=== ${new Date().toISOString()} · ${message} ===\n`);
 
-/** Deletes the logs older than LOG_KEEP_DAYS (only files named app-YYYY-MM-DD.log). */
+/** Borra los registros de más de LOG_KEEP_DAYS días (solo archivos llamados app-AAAA-MM-DD.log). */
 function pruneLogs() {
   if (!existsSync(LOG_DIR)) return;
   const oldest = bogotaDay(Date.now() - LOG_KEEP_DAYS * DAY_MS);
@@ -42,7 +42,7 @@ function pruneLogs() {
   }
 }
 
-/** Shows the app's output in the window AND keeps it in the log. */
+/** Muestra la salida de la app en la ventana Y la guarda en el registro. */
 function tee(stream, target) {
   stream.on('data', (chunk) => {
     target.write(chunk);
@@ -58,8 +58,8 @@ function databasePath() {
 }
 
 /**
- * A restored copy carries the sessions that were open on its date: they must not work again (same rule as
- * apps/api/src/backups/offline-restore.ts, which does this for the command-line restore). Everyone signs in again.
+ * Una copia restaurada trae las sesiones que estaban abiertas en su fecha: no deben volver a servir (misma regla que
+ * apps/api/src/backups/offline-restore.ts para la restauración por comandos). Todos inician sesión de nuevo.
  */
 function closeAllSessions(file) {
   const db = new DatabaseSync(file);
@@ -81,7 +81,7 @@ function applyPendingRestore() {
     rmSync(marker);
     return;
   }
-  // SQLite's side files belong to the old database: remove them so states are not mixed.
+  // Los archivos auxiliares de SQLite son de la base vieja: se borran para no mezclar estados.
   for (const extra of [`${db}-wal`, `${db}-shm`]) rmSync(extra, { force: true });
   copyFileSync(source, db);
   closeAllSessions(db);

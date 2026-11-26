@@ -1,6 +1,6 @@
 import { createConnection } from 'node:net';
 
-/** PORT from .env (3000 by default). */
+/** PORT del .env (3000 por defecto). */
 export function appPort(): number {
   const port = Number(process.env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT inválido en .env');
@@ -8,9 +8,9 @@ export function appPort(): number {
 }
 
 /**
- * Whether the app is running, for the tools that must only run with it STOPPED.
- * It checks whether something LISTENS on the port (instant), not whether the app answers in time:
- * a busy app that answers slowly must still count as running. When in doubt, it says "running".
+ * Si la app está encendida, para las herramientas que solo pueden correr con ella DETENIDA.
+ * Comprueba si algo ESCUCHA en el puerto (instantáneo), no si la app responde a tiempo: una app ocupada que responde
+ * lento también cuenta como encendida. En caso de duda, dice «encendida».
  */
 export function appIsRunning(port: number): Promise<boolean> {
   return new Promise((done) => {

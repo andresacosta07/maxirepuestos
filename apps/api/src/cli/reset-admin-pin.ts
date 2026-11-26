@@ -1,6 +1,6 @@
-// EMERGENCY: gives an administrator a new temporary PIN when nobody can sign in.
-// Usage (on the server PC, with the app STOPPED): npm run admin:reset-pin -- <usuario>
-// Without a username it lists the active administrators.
+// EMERGENCIA: da un PIN temporal nuevo a un administrador cuando nadie puede entrar.
+// Uso (en el PC servidor, con la app DETENIDA): npm run admin:reset-pin -- <usuario>
+// Sin usuario muestra los administradores activos.
 import { PrismaClient } from '@prisma/client';
 import { getConfig } from '../config';
 import { activeAdmins, emergencyResetPin, EmergencyResetError } from '../auth/emergency-pin';
@@ -27,8 +27,8 @@ async function run(prisma: PrismaClient, username: string | undefined): Promise<
 }
 
 async function main(): Promise<void> {
-  const { port } = getConfig(); // also stops here if AUTH_SECRET is missing
-  // The app must be stopped: this is done at the server, not while people are working.
+  const { port } = getConfig(); // también se detiene aquí si falta AUTH_SECRET
+  // La app debe estar detenida: esto se hace en el servidor, no mientras la gente trabaja.
   if (await appIsRunning(port)) {
     console.error(STOP_THE_APP(port));
     process.exitCode = 1;

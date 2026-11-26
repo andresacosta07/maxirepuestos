@@ -1,8 +1,8 @@
-// Tells whether the compiled app (apps/*/dist) matches the current source code.
-//   node scripts/build-check.mjs        -> exit 0 = up to date; exit 1 = must compile (start.bat then runs `npm run build`)
-//   node scripts/build-check.mjs stamp  -> records the code that was just compiled (the last step of `npm run build`)
-// It compares a fingerprint of the CONTENT of the files, not their dates: copying a new version from another PC keeps
-// old dates, and that must still trigger a build.
+// Dice si la app compilada (apps/*/dist) corresponde al código actual.
+//   node scripts/build-check.mjs        -> sale con 0 = al día; 1 = hay que compilar (start.bat entonces corre `npm run build`)
+//   node scripts/build-check.mjs stamp  -> anota el código que se acaba de compilar (último paso de `npm run build`)
+// Compara una huella del CONTENIDO de los archivos, no sus fechas: copiar una versión nueva desde otro PC conserva fechas
+// viejas, y aun así debe compilar.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -13,7 +13,7 @@ const STAMP = join(root, 'apps/api/dist/build-hash.txt');
 const WEB_INDEX = join(root, 'apps/web/dist/index.html');
 const API_MAIN = join(root, 'apps/api/dist/main.js');
 
-/** Everything that changes what `npm run build` produces. */
+/** Todo lo que cambia lo que produce `npm run build`. */
 const INPUTS = [
   'package.json',
   'package-lock.json',
@@ -46,7 +46,7 @@ function sourceHash() {
     .map((file) => relative(root, file).replace(/\\/g, '/'))
     .sort();
   for (const file of files) {
-    // Line endings do not change the build: CRLF and LF copies of the same code give the same fingerprint.
+    // Los saltos de línea no cambian la compilación: copias CRLF y LF del mismo código dan la misma huella.
     const content = readFileSync(join(root, file)).toString('latin1').replace(/\r\n/g, '\n');
     hash.update(file).update('\0').update(content, 'latin1').update('\0');
   }

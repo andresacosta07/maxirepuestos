@@ -1,9 +1,9 @@
-// Leaves the database "clean for testing": deletes sales, orders, stock movements, payables and cash closes.
-// KEEPS products (with the stock they have now: each one gets a new INITIAL movement so its stock still matches its kardex),
-// catalogs (categories, brands, suppliers, positions, sides, locations), pricing rules, users and sessions, mechanics,
-// payment accounts, settings, the audit log and the price history.
-// The append-only triggers are dropped only inside ONE transaction and recreated before it ends.
-// Usage (API stopped):  node --env-file=.env scripts/reset-operational-data.mjs --yes
+// Deja la base «limpia para probar»: borra ventas, pedidos, movimientos de stock, cuentas por pagar y cierres de caja.
+// CONSERVA los productos (con el stock que tienen: cada uno recibe un movimiento INITIAL nuevo para que su stock siga cuadrando
+// con su kardex), las listas (categorías, marcas, proveedores, posiciones, lados, ubicaciones), las reglas de precios, los
+// usuarios y sesiones, los mecánicos, las cuentas de pago, la configuración, la auditoría y el historial de precios.
+// Los triggers de solo inserción se quitan únicamente dentro de UNA transacción y se vuelven a crear antes de que termine.
+// Uso (con la API detenida):  node --env-file=.env scripts/reset-operational-data.mjs --yes
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -21,7 +21,7 @@ const rawPath = dbUrl.slice('file:'.length);
 const dbPath = isAbsolute(rawPath) ? rawPath : resolve(process.cwd(), 'apps/api/prisma', rawPath);
 if (!existsSync(dbPath)) throw new Error(`No existe la base de datos: ${dbPath}`);
 
-/** Whether something listens on the app's port (same check as apps/api/src/cli/app-running.ts; when in doubt, "running"). */
+/** Si algo escucha en el puerto de la app (misma comprobación que apps/api/src/cli/app-running.ts; en caso de duda, «encendida»). */
 function appIsRunning(port) {
   return new Promise((done) => {
     const socket = createConnection({ host: '127.0.0.1', port });
@@ -47,9 +47,9 @@ if (await appIsRunning(port)) {
 const INITIAL_REASON = 'Inventario inicial (al limpiar la base de pruebas)';
 
 /**
- * The kardex is deleted but each product keeps its stock: one INITIAL movement per product with stock, like the one the app
- * writes for a new product, so "stock = sum of its movements" still holds (M-10 of AUDITORIA.md). Signed by the first
- * active administrator (or the old system user when there is none yet).
+ * Se borra el kardex pero cada producto conserva su stock: un movimiento INITIAL por cada producto con stock, igual al que
+ * escribe la app con un producto nuevo, para que «stock = suma de sus movimientos» se siga cumpliendo (M-10 de AUDITORIA.md).
+ * Lo firma el primer administrador activo (o el usuario viejo del sistema si todavía no hay ninguno).
  */
 function rebuildInitialStock(db, now) {
   const signer =
@@ -65,7 +65,7 @@ function rebuildInitialStock(db, now) {
   return { count: products.length, signerId: signer.id };
 }
 
-/** Products whose stock does not match the sum of their movements (must be 0). */
+/** Productos cuyo stock no cuadra con la suma de sus movimientos (debe ser 0). */
 const unmatchedStock = (db) =>
   db
     .prepare(
@@ -73,7 +73,7 @@ const unmatchedStock = (db) =>
     )
     .get().n;
 
-// Children first (they point to their parents).
+// Primero las tablas hijas (apuntan a sus tablas padre).
 const TABLES = [
   'SaleLine',
   'SalePayment',
@@ -110,7 +110,7 @@ try {
   const back = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN (${placeholders})`).get(...TABLES);
   if (back.n !== triggers.length) throw new Error('No se pudieron recrear todos los triggers: se cancela todo.');
 
-  // After the triggers are back, so the new movements pass their own checks (quantity > 0, stock never negative).
+  // Después de recrear los triggers, para que los movimientos nuevos pasen sus propias reglas (cantidad > 0, stock nunca negativo).
   const now = Date.now();
   const initial = rebuildInitialStock(db, now);
   const unmatched = unmatchedStock(db);

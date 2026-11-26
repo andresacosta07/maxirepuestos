@@ -88,8 +88,8 @@ export class AuthService {
   }
 
   /**
-   * Counts one wrong PIN (atomically) and locks the account when it reaches the limit. Always throws.
-   * Shared by the sign-in and «Cambiar mi PIN» (B-4 of AUDITORIA.md): the same five tries, the same progressive lock.
+   * Cuenta un PIN equivocado (de forma atómica) y bloquea la cuenta al llegar al límite. Siempre lanza un error.
+   * Lo comparten el inicio de sesión y «Cambiar mi PIN» (B-4 de AUDITORIA.md): los mismos cinco intentos y el mismo bloqueo progresivo.
    */
   private async wrongPin(userId: string, client: ClientInfo, source: WrongPinSource): Promise<never> {
     const counted = await this.prisma.user.updateMany({ where: { id: userId, ...NOT_LOCKED() }, data: { failedLogins: { increment: 1 } } });
@@ -108,7 +108,7 @@ export class AuthService {
       data: { failedLogins: 0, lockLevel: { increment: 1 }, lockedUntil: new Date(Date.now() + minutes * 60_000) },
     });
     if (locked.count === 1) {
-      // Locked while signed in (someone is trying PINs on an open session): that session must not keep working either.
+      // Bloqueada con la sesión abierta (alguien prueba PIN en una sesión abierta): esa sesión tampoco puede seguir funcionando.
       if (source.closeSessionsOnLock) await this.prisma.session.deleteMany({ where: { userId } });
       await this.audit.log({
         entity: 'User',

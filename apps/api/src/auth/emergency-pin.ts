@@ -4,10 +4,10 @@ import { newPinSchema } from '@maxi/shared';
 import { writeAuditLog } from '../audit/audit.service';
 import { hashPin } from './pin-hasher';
 
-/** The temporary PIN has the maximum length: the person changes it right away with «Cambiar mi PIN». */
+/** El PIN temporal tiene el largo máximo: la persona lo cambia enseguida con «Cambiar mi PIN». */
 const EMERGENCY_PIN_LENGTH = 6;
 
-/** A random PIN that the app itself would accept (never a trivial one such as 111111 or 123456). */
+/** Un PIN aleatorio que la app misma aceptaría (nunca uno trivial como 111111 o 123456). */
 export function randomPin(): string {
   for (;;) {
     const pin = Array.from({ length: EMERGENCY_PIN_LENGTH }, () => randomInt(10)).join('');
@@ -20,7 +20,7 @@ export interface AdminAccount {
   name: string;
 }
 
-/** The administrators who can sign in (the ones an emergency reset can help). */
+/** Los administradores que pueden entrar (a quienes puede ayudar el restablecimiento de emergencia). */
 export async function activeAdmins(prisma: PrismaClient): Promise<AdminAccount[]> {
   const rows = await prisma.user.findMany({
     where: { role: 'ADMIN', isActive: true, username: { not: null } },
@@ -33,9 +33,9 @@ export async function activeAdmins(prisma: PrismaClient): Promise<AdminAccount[]
 export class EmergencyResetError extends Error {}
 
 /**
- * Last resort when no administrator can sign in (forgotten PINs, or the AUTH_SECRET changed when moving to another PC):
- * gives an ACTIVE administrator a new random PIN hashed with the CURRENT secret, unlocks the account, closes its sessions
- * and leaves it in the audit log (never the PIN). It only runs on the server PC, from the command line.
+ * Último recurso cuando ningún administrador puede entrar (PIN olvidados, o cambió el AUTH_SECRET al mudar de PC): da a un
+ * administrador ACTIVO un PIN aleatorio nuevo cifrado con el secreto ACTUAL, desbloquea la cuenta, cierra sus sesiones y lo
+ * deja en la auditoría (nunca el PIN). Solo corre en el PC servidor, desde la línea de comandos.
  */
 export async function emergencyResetPin(prisma: PrismaClient, username: string): Promise<AdminAccount & { pin: string }> {
   const user = await prisma.user.findUnique({ where: { username: username.trim().toLowerCase() } });
@@ -47,7 +47,7 @@ export async function emergencyResetPin(prisma: PrismaClient, username: string):
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
     await tx.session.deleteMany({ where: { userId: user.id } });
-    // Nobody is signed in: the record is signed by the account itself and says it came from the emergency tool.
+    // Nadie ha iniciado sesión: el registro lo firma la misma cuenta y dice que vino de la herramienta de emergencia.
     await writeAuditLog(tx, { entity: 'User', entityId: user.id, action: 'RESET_PIN', userId: user.id, changes: { emergency: true, via: 'admin:reset-pin' } });
   });
   return { username: user.username ?? username, name: user.name, pin };

@@ -1,5 +1,5 @@
-// Restores a backup copy WITH THE APP STOPPED, for when the app does not start (from the app: Configuración › Copias de seguridad).
-// Usage: powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\<archivo>.db
+// Restaura una copia de seguridad CON LA APP DETENIDA, para cuando la app no arranca (desde la app: Configuración › Copias de seguridad).
+// Uso: powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Backup backups\<archivo>.db
 import { existsSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { backupDir, databasePath, pendingRestoreFile } from '../backups/backup-files';
