@@ -6,10 +6,16 @@ import {
   formatOrderCode,
   stockStatus,
   suggestedOrderQuantity,
+  type OrderDetail,
+  type OrderLine,
   type OrderListQuery,
   type OrderStatus,
+  type OrderSummary,
+  type Page,
   type PurchaseOrderCreateInput,
   type PurchaseOrderReceiveInput,
+  type Suggestion,
+  type Suggestions,
   type SuggestionsQuery,
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
@@ -64,8 +70,8 @@ const ORDER_SELECT = {
 
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
-function serializeOrder(row: OrderRow) {
-  const lines = row.lines.map((l) => {
+function serializeOrder(row: OrderRow): OrderDetail {
+  const lines = row.lines.map((l): OrderLine => {
     const p = l.product;
     return {
       id: l.id,
@@ -108,7 +114,7 @@ function serializeOrder(row: OrderRow) {
   };
 }
 
-function toSuggestion(row: ProductRow) {
+function toSuggestion(row: ProductRow): Suggestion {
   const p = serializeProduct(row);
   const suggestedQuantity = suggestedOrderQuantity(p.stockOnHand, p.targetStock, p.onOrder);
   return {
@@ -128,7 +134,6 @@ function toSuggestion(row: ProductRow) {
     onOrder: p.onOrder,
     openOrders: p.openOrders,
     suggestedQuantity,
-    /** True when what is already on order is enough to reach the target. */
     covered: suggestedQuantity === 0,
     costGross: p.costGross,
   };
@@ -143,10 +148,10 @@ export class PurchasingService {
     private readonly stock: StockService,
   ) {}
 
-  // ---------- What needs to be ordered ----------
+  // ---------- Lo que hay que pedir ----------
 
-  /** Products sold out or below the minimum (optionally also those still short of the target), grouped by supplier. */
-  async suggestions(query: SuggestionsQuery) {
+  /** Productos agotados o bajo el mínimo (y, si se pide, los que no llegan al objetivo), agrupados por proveedor. */
+  async suggestions(query: SuggestionsQuery): Promise<Suggestions> {
     const refs = productRefs(this.prisma);
     const rows = await this.prisma.product.findMany({
       where: {
@@ -161,7 +166,7 @@ export class PurchasingService {
       orderBy: [{ brand: { name: 'asc' } }, { manufacturerRef: 'asc' }],
     });
 
-    const groups = new Map<string, { supplier: { id: string; name: string } | null; items: ReturnType<typeof toSuggestion>[] }>();
+    const groups = new Map<string, { supplier: { id: string; name: string } | null; items: Suggestion[] }>();
     for (const row of rows) {
       const key = row.supplier?.id ?? 'none';
       const group = groups.get(key) ?? { supplier: row.supplier, items: [] };
@@ -170,7 +175,7 @@ export class PurchasingService {
     }
 
     const ordered = [...groups.values()].sort((a, b) => {
-      if (!a.supplier) return 1; // "no supplier" last
+      if (!a.supplier) return 1; // «sin proveedor» al final
       if (!b.supplier) return -1;
       return a.supplier.name.localeCompare(b.supplier.name, 'es');
     });
@@ -180,7 +185,7 @@ export class PurchasingService {
     };
   }
 
-  // ---------- Orders ----------
+  // ---------- Pedidos ----------
 
   async create(input: PurchaseOrderCreateInput, ip?: string) {
     const userId = await this.actor.getId();
@@ -229,7 +234,7 @@ export class PurchasingService {
     );
   }
 
-  async list(query: OrderListQuery) {
+  async list(query: OrderListQuery): Promise<Page<OrderSummary>> {
     const where: Prisma.PurchaseOrderWhereInput = {
       ...(query.status && { status: query.status }),
       ...(query.open && { status: { in: [...OPEN_ORDER_STATUSES] } }),
@@ -270,7 +275,7 @@ export class PurchasingService {
     };
   }
 
-  detail(id: string) {
+  detail(id: string): Promise<OrderDetail> {
     return this.read(this.prisma, id);
   }
 
@@ -357,7 +362,7 @@ export class PurchasingService {
     );
   }
 
-  /** The Excel to send to the supplier (always reflects the current state of the order and of each product). */
+  /** El Excel para enviar al proveedor (siempre con el estado actual del pedido y de cada producto). */
   async workbook(id: string): Promise<{ file: Buffer; filename: string }> {
     const order = await this.read(this.prisma, id);
     const file = await buildOrderXlsx({
@@ -383,7 +388,7 @@ export class PurchasingService {
     return { file, filename: orderFilename(order.code, order.supplier.name) };
   }
 
-  private async read(db: Tx | PrismaService, id: string) {
+  private async read(db: Tx | PrismaService, id: string): Promise<OrderDetail> {
     const row = await db.purchaseOrder.findUnique({ where: { id }, select: ORDER_SELECT });
     if (!row) throw new NotFoundException('Pedido no encontrado');
     return serializeOrder(row);

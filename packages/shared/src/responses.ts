@@ -13,6 +13,21 @@ export interface Named {
   name: string;
 }
 
+/** Un proveedor con sus datos de contacto (los antiguos pueden no tenerlos). */
+export interface Supplier extends Named {
+  email: string | null;
+  phone: string | null;
+  contactName: string | null;
+}
+
+/** Una página de una lista paginada en el servidor. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface ProductLocation {
   id: string;
   code: string;

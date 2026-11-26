@@ -1,15 +1,22 @@
-import type { MarginSource, Movement, Named, OpenOrderRef, OrderStatus, PriceSource, Product, RoundingRule, StockStatus } from '@maxi/shared';
+import type { MarginSource, Movement, Named, OrderStatus, PriceSource, Product, RoundingRule, Supplier } from '@maxi/shared';
 
 // Las respuestas que arma un serializador de la API tienen su tipo en packages/shared (M-14 de AUDITORIA.md): la API declara
 // que devuelve ese tipo y la web lo usa, así un campo renombrado o quitado hace fallar `tsc` en vez de la pantalla.
-export type { Movement, MovementEntry, Named, OpenOrderRef, Product } from '@maxi/shared';
-
-/** Un proveedor con sus datos de contacto (los antiguos pueden no tenerlos). */
-export interface Supplier extends Named {
-  email: string | null;
-  phone: string | null;
-  contactName: string | null;
-}
+export type {
+  Movement,
+  MovementEntry,
+  Named,
+  OpenOrderRef,
+  OrderDetail,
+  OrderLine,
+  OrderSummary,
+  Page,
+  Product,
+  Suggestion,
+  SuggestionGroup,
+  Suggestions,
+  Supplier,
+} from '@maxi/shared';
 
 /** Los valores que aplican a un producto (`values` null = todavía no se le puede calcular precio; ver `error`). */
 export interface ResolvedValues {
@@ -22,13 +29,6 @@ export interface ResolvedValues {
 
 export interface ProductDetail extends Product {
   pricingResolved: { values: ResolvedValues | null; error: string | null };
-}
-
-export interface Page<T> {
-  items: T[];
-  total: number;
-  page: number;
-  pageSize: number;
 }
 
 export interface PriceHistoryEntry {
@@ -136,86 +136,4 @@ export interface ImportResult {
   errorsTruncated: boolean;
   /** null = se procesaron todas las filas; si no, la fila donde un problema inesperado la detuvo (las siguientes no se procesaron). */
   stopped: { rowNumber: number; reason: string } | null;
-}
-
-// ---------- Pedidos ----------
-
-export interface Suggestion {
-  productId: string;
-  sku: string;
-  brand: string;
-  ref: string;
-  application: string;
-  category: string;
-  position: string | null;
-  side: string | null;
-  stockOnHand: number;
-  stockMin: number;
-  targetStock: number;
-  stockStatus: StockStatus;
-  shortfall: number;
-  onOrder: number;
-  openOrders: OpenOrderRef[];
-  suggestedQuantity: number;
-  covered: boolean;
-  costGross: number | null;
-}
-
-export interface SuggestionGroup {
-  supplier: Named | null;
-  items: Suggestion[];
-}
-
-export interface Suggestions {
-  groups: SuggestionGroup[];
-  totalProducts: number;
-}
-
-export interface OrderSummary {
-  id: string;
-  number: number;
-  code: string;
-  status: OrderStatus;
-  supplier: Named;
-  createdAt: string;
-  lineCount: number;
-  unitsOrdered: number;
-  unitsReceived: number;
-}
-
-export interface OrderLine {
-  id: string;
-  productId: string;
-  sku: string;
-  brand: string;
-  ref: string;
-  application: string;
-  category: string;
-  position: string | null;
-  side: string | null;
-  quantityOrdered: number;
-  quantityReceived: number;
-  pending: number;
-  /** El proveedor no enviará el resto. */
-  isClosed: boolean;
-  unitCost: number | null;
-  stockOnHand: number;
-  stockMin: number;
-  targetStock: number;
-  stockStatus: StockStatus;
-}
-
-export interface OrderDetail {
-  id: string;
-  number: number;
-  code: string;
-  status: OrderStatus;
-  notes: string | null;
-  supplier: Supplier;
-  createdBy: string;
-  createdAt: string;
-  receivedAt: string | null;
-  cancelledAt: string | null;
-  lines: OrderLine[];
-  totals: { units: number; received: number; estimatedCost: number };
 }
