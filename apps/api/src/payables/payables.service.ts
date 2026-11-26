@@ -10,15 +10,22 @@ import {
   nextMonth,
   normalizeKey,
   searchTerms,
+  type AccountKind,
   type GenerateRecurringInput,
+  type Payable,
+  type PayableAlerts,
   type PayableCreateInput,
+  type PayableDetail,
   type PayableKind,
   type PayableListQuery,
+  type PayablesList,
   type PayablePayInput,
   type PayableStatus,
   type PayableUpdateInput,
   type RecurringCreateInput,
   type RecurringUpdateInput,
+  type RecurringBillRow,
+  type RecurringKind,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
@@ -28,7 +35,7 @@ import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { withoutEstimateMark } from '../purchasing/receipt-debt';
 
-/** The date on a supplier's invoice cannot be in the future. */
+/** La fecha de la factura de un proveedor no puede ser futura. */
 function assertInvoiceDate(invoiceDate: string | null | undefined): void {
   if (invoiceDate && invoiceDate > today()) throw new UnprocessableEntityException('La fecha de la factura no puede ser futura');
 }
@@ -54,7 +61,7 @@ const PAYABLE_SELECT = {
 
 type PayableRow = Prisma.PayableGetPayload<{ select: typeof PAYABLE_SELECT }>;
 
-const serialize = (row: PayableRow) => ({
+const serialize = (row: PayableRow): Payable => ({
   id: row.id,
   kind: row.kind as PayableKind,
   description: row.description,
@@ -81,14 +88,14 @@ export class PayablesService {
     private readonly actor: ActorService,
   ) {}
 
-  // ---------- Reading ----------
+  // ---------- Consulta ----------
 
   /**
-   * The bills (filtered) plus the picture of what can be paid: the money the books hold now, what is owed, what is late and which
-   * bills that money reaches (earliest deadline first). `soldCostThisMonth` is the cost of what was sold this month: the money that
-   * is meant to pay the suppliers' invoices.
+   * Las facturas (filtradas) más la foto de lo que se puede pagar: la plata que tienen los libros ahora, lo que se debe, lo vencido
+   * y a qué facturas alcanza esa plata (primero la que vence antes). `soldCostThisMonth` es el costo de lo vendido este mes: la
+   * plata destinada a pagar las facturas de los proveedores.
    */
-  async list(query: PayableListQuery) {
+  async list(query: PayableListQuery): Promise<PayablesList> {
     await this.ensureCurrentMonth();
     const terms = searchTerms(query.q ?? '');
     const where: Prisma.PayableWhereInput = {
@@ -135,11 +142,11 @@ export class PayablesService {
         available,
         soldCostThisMonth: await this.soldCostOfMonth(todayKey.slice(0, 7)),
       },
-      accounts: accounts.map((a) => ({ ...a, balance: balances?.get(a.id) ?? 0 })),
+      accounts: accounts.map((a) => ({ ...a, kind: a.kind as AccountKind, balance: balances?.get(a.id) ?? 0 })),
     };
   }
 
-  async detail(id: string) {
+  async detail(id: string): Promise<PayableDetail> {
     const row = await this.prisma.payable.findUnique({ where: { id }, select: PAYABLE_SELECT });
     if (!row) throw new NotFoundException('Factura no encontrada');
     const payments = await this.prisma.cashEntry.findMany({
@@ -153,7 +160,7 @@ export class PayablesService {
     };
   }
 
-  /** The cost (VAT included) of the parts sold in a month, without voided sales. */
+  /** El costo (con IVA) de los repuestos vendidos en un mes, sin las ventas anuladas. */
   private async soldCostOfMonth(month: string): Promise<number> {
     const last = addDays(`${nextMonth(month)}-01`, -1);
     const lines = await this.prisma.saleLine.findMany({
@@ -167,7 +174,7 @@ export class PayablesService {
     return lines.reduce((sum, l) => sum + (l.unitCost ?? 0) * l.quantity, 0);
   }
 
-  // ---------- Bills ----------
+  // ---------- Facturas ----------
 
   async create(input: PayableCreateInput, ip?: string) {
     const userId = await this.actor.getId();
@@ -243,7 +250,7 @@ export class PayablesService {
     return this.detail(id);
   }
 
-  /** Pays (part of) a bill. The money leaves the account that is chosen, on a day that is still open. */
+  /** Paga (todo o parte de) una factura. La plata sale de la cuenta elegida, en un día que siga abierto. */
   async pay(id: string, input: PayablePayInput, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(
@@ -268,7 +275,7 @@ export class PayablesService {
           await assertEditableDay(tx, await readSettings(tx), day);
 
           const paidTotal = row.paidTotal + input.amount;
-          // Settling: the real value of the bill is what was paid (the estimate is kept in the audit).
+          // Saldar: el valor real de la factura es lo pagado (el estimado queda en la auditoría).
           const finalAmount = input.settle ? paidTotal : row.amount;
           const updated = await tx.payable.updateMany({
             where: { id, status: 'OPEN', paidTotal: row.paidTotal },
@@ -318,7 +325,7 @@ export class PayablesService {
     return this.detail(id);
   }
 
-  /** Undoes a payment (only while its day is open): the money returns to the account and the bill owes it again. */
+  /** Deshace un pago (solo mientras su día esté abierto): la plata vuelve a la cuenta y la factura la vuelve a deber. */
   async voidPayment(entryId: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
     const payableId = await guarded(() =>
@@ -346,7 +353,7 @@ export class PayablesService {
     return this.detail(payableId);
   }
 
-  /** A bill made by mistake. It must have no payments (undo them first). The record stays. */
+  /** Una factura hecha por error. No debe tener pagos (primero se deshacen). El registro queda. */
   async voidPayable(id: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(() =>
@@ -362,13 +369,14 @@ export class PayablesService {
     return this.detail(id);
   }
 
-  // ---------- Monthly bills (rent, utilities…) ----------
+  // ---------- Facturas fijas del mes (arriendo, servicios…) ----------
 
-  async listRecurring() {
-    return this.prisma.recurringBill.findMany({
+  async listRecurring(): Promise<RecurringBillRow[]> {
+    const rows = await this.prisma.recurringBill.findMany({
       orderBy: [{ isActive: 'desc' }, { dueDay: 'asc' }, { name: 'asc' }],
       select: { id: true, name: true, kind: true, amount: true, dueDay: true, isActive: true },
     });
+    return rows.map((row) => ({ ...row, kind: row.kind as RecurringKind }));
   }
 
   async createRecurring(input: RecurringCreateInput, ip?: string) {
@@ -411,7 +419,7 @@ export class PayablesService {
     );
   }
 
-  /** Makes the month's bills from the active monthly bills (the ones already made for that month are skipped). */
+  /** Crea las facturas del mes con las facturas fijas activas (las que ya existen para ese mes se saltan). */
   async generateRecurring(input: GenerateRecurringInput, ip?: string) {
     const userId = await this.actor.getId();
     const created = await guarded(() => this.generateFor(input.month, userId, ip, false));
@@ -419,8 +427,8 @@ export class PayablesService {
   }
 
   /**
-   * Undoes "generate" for a month made by mistake: its fixed bills WITHOUT payments are voided and their month slot is freed (so they
-   * can be generated again later). Not for the current month: those bills are made automatically.
+   * Deshace «generar» de un mes hecho por error: sus facturas fijas SIN pagos se anulan y se libera su lugar del mes (para poder
+   * generarlas de nuevo después). No sirve para el mes actual: esas facturas se crean solas.
    */
   async undoRecurring(input: GenerateRecurringInput, ip?: string) {
     if (input.month === today().slice(0, 7)) {
@@ -451,8 +459,8 @@ export class PayablesService {
   }
 
   /**
-   * AUTOMATIC monthly bills: the first time an administrator uses the app in a month (the list of bills or the menu's reminder),
-   * the bills of the fixed monthly payments are made for that month, signed by that person. Never twice (unique per month).
+   * Facturas fijas AUTOMÁTICAS: la primera vez que un administrador usa la app en el mes (la lista de facturas o el aviso del
+   * menú) se crean las facturas de los pagos fijos de ese mes, firmadas por esa persona. Nunca dos veces (únicas por mes).
    */
   private async ensureCurrentMonth(): Promise<void> {
     const month = today().slice(0, 7);
@@ -461,7 +469,7 @@ export class PayablesService {
     try {
       await this.generateFor(month, await this.actor.getId(), undefined, true);
     } catch (error) {
-      // Two screens opened at the same moment: the other one already made them (the unique index refused the copy).
+      // Dos pantallas abiertas al mismo tiempo: la otra ya las creó (el índice único rechazó la copia).
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
     }
   }
@@ -471,8 +479,8 @@ export class PayablesService {
     return rows.flatMap((r) => (r.recurringId ? [r.recurringId] : []));
   }
 
-  /** Bills that are late or due within the next days: the menu warns about them before the deadline. */
-  async alerts() {
+  /** Facturas vencidas o que vencen en los próximos días: el menú avisa antes de la fecha límite. */
+  async alerts(): Promise<PayableAlerts> {
     await this.ensureCurrentMonth();
     const todayKey = today();
     const limit = addDays(todayKey, PAYABLE_ALERT_DAYS);

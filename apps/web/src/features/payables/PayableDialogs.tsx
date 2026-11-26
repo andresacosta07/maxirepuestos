@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { PAYABLE_KINDS, PAYABLE_KIND_LABELS, PAYABLE_STATUS_LABELS, formatCop, type PayableKind } from '@maxi/shared';
+import { PAYABLE_KINDS, PAYABLE_KIND_LABELS, PAYABLE_STATUS_LABELS, formatCop, type Payable, type PayableKind } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
@@ -19,10 +19,10 @@ function Field({ id, label, children, hint }: { id: string; label: string; child
   );
 }
 
-/** A new bill: a supplier invoice, rent, a utility or any other payment. It is paid later, from the account that is chosen. */
+/** Una factura nueva: de proveedor, arriendo, servicio o cualquier otro pago. Se paga después, desde la cuenta que se elija. */
 const bogotaToday = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
 
-/** The date printed on the supplier's invoice (optional): the libro fiscal writes the purchase on that day. */
+/** La fecha impresa en la factura del proveedor (opcional): el libro fiscal pone la compra en ese día. */
 function InvoiceDateField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   return (
     <Field
@@ -147,7 +147,7 @@ export function PayableFormDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Pay (part of) a bill: the account is ALWAYS chosen, and the screen warns when it does not hold enough. */
+/** Pagar (todo o parte de) una factura: la cuenta se elige SIEMPRE y la pantalla avisa si no le alcanza. */
 export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableItem; accounts: PayablesList['accounts']; today: string; onClose: () => void }) {
   const { pay } = usePayableActions();
   const toast = useToast();
@@ -155,7 +155,7 @@ export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableIte
   const [amount, setAmount] = useState(String(bill.balance));
   const [day, setDay] = useState(today);
   const [note, setNote] = useState('');
-  // Prices change every month (dollar, utilities, the yearly rent raise): by default a bill is settled with whatever is really paid.
+  // Los precios cambian cada mes (dólar, servicios, el alza anual del arriendo): por defecto la factura se salda con lo que de verdad se pague.
   const [settle, setSettle] = useState(true);
   const isInvoice = bill.kind === 'SUPPLIER_INVOICE';
   const [invoiceDate, setInvoiceDate] = useState(bill.invoiceDate ?? '');
@@ -256,8 +256,8 @@ export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableIte
   );
 }
 
-/** The invoice date can be typed or corrected at any time (the libro fiscal moves the purchase to that day). */
-function InvoiceDateEditor({ bill }: { bill: PayableItem }) {
+/** La fecha de la factura se puede escribir o corregir cuando sea (el libro fiscal mueve la compra a ese día). */
+function InvoiceDateEditor({ bill }: { bill: Payable }) {
   const { update } = usePayableActions();
   const toast = useToast();
   const [value, setValue] = useState(bill.invoiceDate ?? '');
@@ -289,7 +289,7 @@ function InvoiceDateEditor({ bill }: { bill: PayableItem }) {
   );
 }
 
-/** The bill, its payments (each can be undone while its day is open) and, when nothing was paid, cancelling it. */
+/** La factura, sus pagos (cada uno se deshace mientras su día esté abierto) y, si no tiene pagos, anularla. */
 export function PayableDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: bill, isLoading, isError, error } = usePayable(id);
   const { voidPayment, voidPayable } = usePayableActions();

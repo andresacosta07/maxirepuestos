@@ -1,71 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccountKind, PayableKind, PayableStatus, RecurringKind } from '@maxi/shared';
+import type { PayableAlerts, PayableDetail, PayablesList, RecurringBillRow } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 
-export interface PayableItem {
-  id: string;
-  kind: PayableKind;
-  description: string;
-  reference: string | null;
-  supplier: { id: string; name: string } | null;
-  purchaseOrderId: string | null;
-  period: string | null;
-  amount: number;
-  paidTotal: number;
-  balance: number;
-  dueDate: string | null;
-  /** The date printed on the supplier's invoice (the libro fiscal uses it; null = the day it was registered). */
-  invoiceDate: string | null;
-  status: PayableStatus;
-  createdAt: string;
-  voidedAt: string | null;
-  voidReason: string | null;
-  /** Days until the deadline (negative = late). */
-  daysToDue: number | null;
-  /** Whether the money the books hold reaches this bill (earliest deadline first). Null before the opening balances exist. */
-  reach: { covered: boolean; shortfall: number } | null;
-}
-
-export interface PayablesList {
-  today: string;
-  items: PayableItem[];
-  summary: {
-    openCount: number;
-    openTotal: number;
-    overdueTotal: number;
-    soonTotal: number;
-    available: number | null;
-    /** The cost of what was sold this month: the money meant to pay the suppliers' invoices. */
-    soldCostThisMonth: number;
-  };
-  accounts: Array<{ id: string; name: string; kind: AccountKind; balance: number }>;
-}
-
-export interface PayableDetail extends PayableItem {
-  payments: Array<{ id: string; day: string; amount: number; note: string | null; account: string; user: string }>;
-}
-
-export interface RecurringBillRow {
-  id: string;
-  name: string;
-  kind: RecurringKind;
-  amount: number;
-  dueDay: number;
-  isActive: boolean;
-}
+// Las respuestas de Cuentas por pagar tienen su tipo en packages/shared (M-14 de AUDITORIA.md).
+export type { PayableAlerts, PayableDetail, PayableItem, PayablesList, RecurringBillRow } from '@maxi/shared';
 
 export const usePayables = (status: 'OPEN' | 'PAID' | 'ALL') =>
   useQuery({ queryKey: ['payables', 'list', status], queryFn: () => api.get<PayablesList>(`/payables?status=${status}`) });
 export const usePayable = (id: string) => useQuery({ queryKey: ['payables', 'detail', id], queryFn: () => api.get<PayableDetail>(`/payables/${id}`) });
-export interface PayableAlerts {
-  overdue: number;
-  dueSoon: number;
-  days: number;
-  items: Array<{ id: string; description: string; dueDate: string | null; balance: number; daysToDue: number | null }>;
-}
-
-/** Bills late or due soon (menu reminder). Asking for it also creates this month's fixed bills the first time. */
+/** Facturas vencidas o por vencer (aviso del menú). Pedirlo también crea las facturas fijas del mes la primera vez. */
 export const usePayableAlerts = (enabled: boolean) =>
   useQuery({
     queryKey: ['payables', 'alerts'],
