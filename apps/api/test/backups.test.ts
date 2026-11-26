@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { BackupsService } from '../src/backups/backups.service';
 import { pendingRestoreFile } from '../src/backups/backup-files';
+import { EXPECTED_TRIGGERS } from '../src/backups/integrity.service';
 import { createProduct } from './helpers/factories';
 import { startTestApp, type TestApp } from './helpers/test-app';
 
@@ -106,5 +107,36 @@ describe('copias de seguridad', () => {
     rmSync(pendingRestoreFile());
     const log = await app.prisma.auditLog.findFirst({ where: { entity: 'Backup', action: 'RESTORE' } });
     assert.ok(log);
+  });
+});
+
+describe('revisar la información: reglas de protección por nombre (B-17)', () => {
+  let app: TestApp;
+  before(async () => {
+    app = await startTestApp();
+  });
+  after(async () => {
+    await app.close();
+  });
+
+  const rules = async () =>
+    (await app.request<{ checks: Array<{ id: string; status: string; detail: string }> }>('GET', '/backups/integrity')).body.checks.find(
+      (c) => c.id === 'rules',
+    );
+
+  it('la lista de reglas esperadas es exactamente la que crean las migraciones (al agregar una regla, hay que sumarla)', async () => {
+    const rows = await app.prisma.$queryRaw<Array<{ name: string }>>`SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name`;
+    assert.deepEqual(
+      rows.map((r) => r.name),
+      [...EXPECTED_TRIGGERS].sort(),
+    );
+    assert.equal((await rules())?.status, 'ok');
+  });
+
+  it('si falta UNA regla (aunque su tabla conserve otras), la revisión dice cuál', async () => {
+    await app.prisma.$executeRaw`DROP TRIGGER "SaleLine_no_update"`;
+    const check = await rules();
+    assert.equal(check?.status, 'error');
+    assert.match(check?.detail ?? '', /SaleLine_no_update/);
   });
 });

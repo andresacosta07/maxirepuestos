@@ -6,22 +6,58 @@ import { backupDir, databasePath, listBackups } from './backup-files';
 export interface IntegrityCheck {
   id: string;
   label: string;
-  /** ok = fine; warn = works, but act on it; error = data that does not add up (or the file is damaged). */
+  /** ok = bien; warn = funciona, pero hay que actuar; error = datos que no cuadran (o el archivo está dañado). */
   status: 'ok' | 'warn' | 'error';
   detail: string;
 }
 
-/** Tables that must keep their database rules (append-only, non-negative stock, valid money). */
-const GUARDED_TABLES = ['Product', 'StockMovement', 'AuditLog', 'PriceHistory', 'Sale', 'SaleLine', 'SalePayment', 'CashEntry', 'Payable'];
+/**
+ * Las reglas (triggers) que deben existir en la base, por nombre: solo inserción, stock nunca negativo, dinero válido, caja
+ * que solo se anula. Si se perdiera una, la revisión dice cuál (B-17 de AUDITORIA.md). La prueba backups.test.ts compara esta
+ * lista con las que crean las migraciones: al agregar una regla en una migración nueva, hay que sumarla aquí.
+ */
+export const EXPECTED_TRIGGERS = [
+  'AuditLog_no_delete',
+  'AuditLog_no_update',
+  'CashDay_no_delete',
+  'CashEntry_immutable',
+  'CashEntry_no_delete',
+  'CashEntry_valid_insert',
+  'MonthClose_no_delete',
+  'MonthClose_valid_insert',
+  'Payable_no_delete',
+  'Payable_valid_insert',
+  'Payable_valid_update',
+  'PriceHistory_no_delete',
+  'PriceHistory_no_update',
+  'Product_stock_nonnegative_insert',
+  'Product_stock_nonnegative_update',
+  'PurchaseOrderLine_valid_insert',
+  'PurchaseOrderLine_valid_update',
+  'RecurringBill_valid_insert',
+  'RecurringBill_valid_update',
+  'Sale_no_delete',
+  'Sale_valid_insert',
+  'Sale_valid_update',
+  'SaleLine_no_delete',
+  'SaleLine_no_update',
+  'SaleLine_valid_insert',
+  'SalePayment_no_delete',
+  'SalePayment_no_update',
+  'SalePayment_valid_insert',
+  'StockMovement_no_delete',
+  'StockMovement_no_update',
+  'StockMovement_valid_insert',
+] as const;
 const DAY_MS = 86_400_000;
 
 type CountRow = { n: bigint | number };
 const countOf = (rows: CountRow[]): number => Number(rows[0]?.n ?? 0);
 
 /**
- * "Revisar la información": checks, without changing anything, that the database file is healthy and that the business numbers add
- * up (stock = its kardex, sales = their lines and payments, bills = their payments), that the protection rules are in place and that
- * there are recent backups. Only fixed SQL with no user input (read-only).
+ * «Revisar la información»: comprueba, sin cambiar nada, que el archivo de la base esté sano y que los números del negocio cuadren
+ * (stock = su kardex, ventas = sus líneas y pagos, facturas = sus pagos), que las reglas de protección estén activas y que haya
+ * copias recientes. Solo SQL fijo, sin datos del usuario (solo lectura).
  */
 @Injectable()
 export class IntegrityService {
@@ -121,9 +157,9 @@ export class IntegrityService {
   }
 
   private async protections(): Promise<IntegrityCheck> {
-    const rows = await this.prisma.$queryRaw<Array<{ tbl_name: string }>>`SELECT DISTINCT tbl_name FROM sqlite_master WHERE type = 'trigger'`;
-    const present = new Set(rows.map((r) => r.tbl_name));
-    const missing = GUARDED_TABLES.filter((t) => !present.has(t));
+    const rows = await this.prisma.$queryRaw<Array<{ name: string }>>`SELECT name FROM sqlite_master WHERE type = 'trigger'`;
+    const present = new Set(rows.map((r) => r.name));
+    const missing = EXPECTED_TRIGGERS.filter((name) => !present.has(name));
     return {
       id: 'rules',
       label: 'Las reglas que protegen los datos están activas',
@@ -131,7 +167,7 @@ export class IntegrityService {
       detail:
         missing.length === 0
           ? 'El historial, el kardex y la auditoría no se pueden borrar ni editar; el stock no puede quedar negativo.'
-          : `Faltan reglas en: ${missing.join(', ')}.`,
+          : `Faltan ${missing.length} reglas: ${missing.join(', ')}. Restaura una copia reciente o pide ayuda.`,
     };
   }
 

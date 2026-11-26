@@ -98,7 +98,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 ## Calidad
 - TypeScript estricto, sin `any`. ESLint + Prettier ya configurados (eslint.config.mjs, .prettierrc.json; `npm run lint` / `npm run format`): antes de cerrar cada fase deben pasar lint, format:check, tsc, tests y build. NO activar la regla consistent-type-imports ni autoarreglar imports a `import type` en apps/api (rompe la inyección de dependencias de NestJS). Commits convencionales.
 - Tests (`npm test`): shared (vitest), API (apps/api/test, node:test sobre una base SQLite TEMPORAL con todas las migraciones y la API real por HTTP; ayudante test/helpers/test-app.ts) y web (vitest, funciones puras). Toda regla de dominio nueva debe llevar su prueba; un fallo se arregla en el código, no relajando la prueba. Sin e2e pesados ni pruebas de componentes por ahora.
-- Migraciones Prisma versionadas; SQL manual (CHECK de stock) junto a la migración.
+- Migraciones Prisma versionadas; SQL manual (CHECK de stock) junto a la migración. Todo trigger nuevo se suma a `EXPECTED_TRIGGERS` (apps/api/src/backups/integrity.service.ts): «Revisar la información» compara por NOMBRE y una prueba exige que la lista sea exactamente la que crean las migraciones (B-17).
 - Búsqueda sobre `search_text` (minúsculas, sin tildes) con LIKE; paginación/orden/filtros en servidor.
 - Dinero guardado en pesos enteros.
 - Prisma + SQLite: cuando un trigger de la BD aborta (stock negativo, kardex/auditoría append-only) Prisma lo reporta como P2003 "Foreign key constraint violated". Los servicios deben validar ANTES y devolver mensajes claros en español; tratar P2003 en esas tablas como violación de regla de negocio.
