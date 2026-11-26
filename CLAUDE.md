@@ -8,7 +8,7 @@ Las ventas tienen líneas PRODUCTO (descuentan stock), REPUESTO DE SEGUNDA (sin 
 
 ## Stack
 npm workspaces (sin pnpm/Turborepo/Docker; proyecto personal, mantenerlo simple). apps/api (NestJS, Prisma, SQLite en data/maxirepuestos.db),
-apps/web (React+Vite, Tailwind, TanStack Query/Table), packages/shared (Zod, tipos, motor de precios).
+apps/web (React+Vite, Tailwind, TanStack Query), packages/shared (Zod, tipos, motor de precios).
 Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando el provider de Prisma.
 
 ## Idioma
@@ -18,7 +18,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - Enums en inglés en BD/API; etiquetas en español solo en la UI (mapas en packages/shared).
 
 ## Formato
-- Moneda COP, sin decimales en UI (Intl.NumberFormat('es-CO', {style:'currency', currency:'COP', maximumFractionDigits:0})). BD: NUMERIC(14,2).
+- Moneda COP, sin decimales en UI (Intl.NumberFormat('es-CO', {style:'currency', currency:'COP', maximumFractionDigits:0})). BD: enteros en pesos (`Int`).
 - Zona horaria America/Bogota para mostrar y cierres de día; BD y API en UTC (ISO 8601).
 - Porcentajes como fracción (0.45 = 45 %) en BD/API; "%" solo en la UI.
 
@@ -48,7 +48,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - RECEPCIÓN de pedidos: se puede recibir más o menos de lo pedido (lo de más solo suma stock); `PurchaseOrderLine.isClosed` = el proveedor no enviará el resto (pendiente 0; el pedido pasa a RECIBIDO, o a CANCELADO si no llegó nada). Cantidad pedida sigue > 0 (trigger). En la pantalla de recepción cada producto tiene «No llegó» (queda cerrado con 0 recibido) y se puede «Agregar un producto» existente que llegó sin estar en el pedido (extraLines: crea la línea ya recibida); siempre con confirmación previa.
 - La solicitud al proveedor lleva el logo; WhatsApp usa el teléfono del proveedor (10 dígitos → +57) y el correo su dirección.
 ## Reglas de dominio (INQUEBRANTABLES)
-- Stock: `stock_on_hand` SOLO cambia insertando un `stock_movement` en la MISMA transacción (SELECT … FOR UPDATE). El stock NUNCA puede ser negativo: validar en el servicio Y con CHECK en BD; no configurable. Kardex por producto (una sola cantidad total; las ubicaciones son solo referencia).
+- Stock: `stock_on_hand` SOLO cambia insertando un `stock_movement` en la MISMA transacción, con bloqueo optimista (el `UPDATE` exige el stock leído; si cambió, 409 y se reintenta). El stock NUNCA puede ser negativo: validar en el servicio Y con CHECK en BD; no configurable. Kardex por producto (una sola cantidad total; las ubicaciones son solo referencia).
 - `stock_min` por defecto 1 (editable por producto y masivamente). Alerta de reabastecimiento: stock_on_hand = 0 o < stock_min.
 - `stock_movements`, `audit_log` y `price_history` son append-only. Toda mutación audita quién/qué/cuándo/diff.
 - SKU autogenerado por categoría (AMO-000123); `barcode` opcional y único.
@@ -90,10 +90,10 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - Fases siguientes: carga del Excel real de inventario y Git/GitHub (al final).
 
 ## Despliegue (implementado, 2026-11-24)
-- PC local Windows del taller: la API sirve la web compilada en el MISMO puerto (apps/api/src/main.ts, carpeta apps/web/dist o WEB_DIST) y se inicia con scripts/start.bat (compila la primera vez Y cada vez que cambia el código: `scripts/build-check.mjs` compara una huella del CONTENIDO de los fuentes con `apps/api/dist/build-hash.txt`, que escribe el último paso de `npm run build`; luego aplica migraciones y arranca); otros equipos acceden por IP en la LAN (scripts/allow-lan-access.ps1 abre el firewall solo en redes privadas). Acceso desde casa: Tailscale (nunca exponer a internet sin login). Guía: Docs/DESPLIEGUE.md.
+- PC local Windows del taller: la API sirve la web compilada en el MISMO puerto (apps/api/src/main.ts, carpeta apps/web/dist o WEB_DIST) y se inicia con scripts/start.bat (compila la primera vez Y cada vez que cambia el código: `scripts/build-check.mjs` compara una huella del CONTENIDO de los fuentes con `apps/api/dist/build-hash.txt`, que escribe el último paso de `npm run build`; luego aplica migraciones y arranca); otros equipos acceden por IP en la LAN (scripts/allow-lan-access.ps1 abre el firewall solo en redes privadas). Acceso desde casa: Tailscale (nunca exponer a internet sin login). Guía: docs/DESPLIEGUE.md.
 - Helmet sin HSTS, sin `upgrade-insecure-requests` y sin COOP/Origin-Agent-Cluster porque se sirve por HTTP en red de confianza; si algún día hay HTTPS/nube, volver a activarlos.
 - COPIAS DESDE LA APP (2026-11-25, decisión del usuario): Configuración › Copias de seguridad (SOLO ADMIN, módulo `backups`): crear copia manual (VACUUM INTO, `-manual.db`), descargar, restaurar (escribir RESTAURAR). Restaurar NUNCA toca la BD abierta: revisa la copia (`inspectBackup`), audita, guarda `-antes-de-restaurar.db`, escribe `data/restore-pending.json` y sale con código 75; `scripts/serve.mjs` (lo usan start.bat y `npm run start`) cambia el archivo ANTES de abrir la BD, aplica migraciones y vuelve a arrancar. Sin el lanzador (`MAXI_SUPERVISED`) la restauración desde la app se rechaza. El backup automático solo borra copias automáticas viejas. Historial en `backups/restauraciones.log`.
-- Backup diario con scripts/schedule-backup.ps1 (Programador de tareas) + scripts/restore.ps1; inicio automático con scripts/install-autostart.ps1. Instrucciones en Docs/BACKUP.md.
+- Backup diario con scripts/schedule-backup.ps1 (Programador de tareas) + scripts/restore.ps1; inicio automático con scripts/install-autostart.ps1. Instrucciones en docs/BACKUP.md.
 - Configuración por variables de entorno (.env), sin rutas fijas ni URLs quemadas.
 
 ## Calidad
@@ -106,9 +106,8 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - Riesgo aceptado: `npm audit` marca `deepmerge-ts` y `effect` (high) dentro del CLI de Prisma 6 (solo desarrollo, config propia). Revisar cuando salga un 6.x corregido; no usar `audit fix --force` (salta a Prisma 7).
 - Riesgos aceptados además (B-1, 2026-11-26; quedan 10 avisos, 0 críticos): `exceljs` → `uuid` (moderado; el arreglo BAJA exceljs), `@nestjs/cli` → glob/minimatch (moderado, herramienta de compilación; arreglo en la 12) y `esbuild` de tsup (bajo, solo su servidor de desarrollo, que tsup no usa). Ya actualizados: vitest 5.1.2, vite 6.4.6, tsup 8.5.1, @nestjs/cli 11.0.24.
 - Versiones fijadas (sin ^). Node 26 en uso; si algo falla por Node, usar Node 22 LTS.
-- Credenciales: 
-pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web (pantalla «Bienvenido»). PIN y sesiones: ver «Autenticación y roles».
-- Backups: `npm run backup` (ver Docs/BACKUP.md). Restaurar con scripts/restore.ps1 con la API detenida: delega en apps/api/src/cli/restore-backup.ts → `restoreOffline` (backups/offline-restore.ts, con prueba): lee DATABASE_URL/PORT/BACKUP_DIR del .env, se niega si algo escucha en PORT o hay una restauración pendiente, revisa la copia (`inspectBackup`), guarda la base actual con VACUUM INTO (incluye lo que solo está en el -wal; si no se puede leer, copia .db/-wal/-shm tal cual a una carpeta) y solo entonces borra -wal/-shm y pone la copia. Nunca borrar un -wal sin haberlo guardado antes.
+- Credenciales: `npm run db:seed` ya no crea usuarios; el primer administrador se crea desde la web (pantalla «Bienvenido»). PIN y sesiones: ver «Autenticación y roles».
+- Backups: `npm run backup` (ver docs/BACKUP.md). Restaurar con scripts/restore.ps1 con la API detenida: delega en apps/api/src/cli/restore-backup.ts → `restoreOffline` (backups/offline-restore.ts, con prueba): lee DATABASE_URL/PORT/BACKUP_DIR del .env, se niega si algo escucha en PORT o hay una restauración pendiente, revisa la copia (`inspectBackup`), guarda la base actual con VACUUM INTO (incluye lo que solo está en el -wal; si no se puede leer, copia .db/-wal/-shm tal cual a una carpeta) y solo entonces borra -wal/-shm y pone la copia. Nunca borrar un -wal sin haberlo guardado antes.
 
 ## Buenas prácticas y seguridad (SIEMPRE, en todo el código)
 - Código limpio: funciones pequeñas con una sola responsabilidad, nombres claros, sin duplicar lógica (reutilizar packages/shared), sin código muerto ni secretos en el código.
@@ -136,7 +135,7 @@ Primario #F8323F, secundario #1134C3, títulos en Blouse Regular; logos en /Img.
 - Una fase a la vez: al terminar, explicar en español qué se hizo, cómo probarlo (pasos exactos para Windows/PowerShell) y esperar aprobación.
 - El usuario es principiante con el stack: dar comandos exactos y qué verificar.
 - ANTES de cada acción que requiera aprobación del usuario (ejecutar comandos, instalar paquetes, auditorías, borrar/sobrescribir archivos), explicar en ESPAÑOL, en lenguaje sencillo, QUÉ se va a hacer y POR QUÉ. Nunca lanzar un comando de aprobación sin esa explicación previa.
-- Excel de referencia en Docs/: NO leerlo completo; solo encabezados y pocas filas con scripts.
+- Excel de referencia en docs/: NO leerlo completo; solo encabezados y pocas filas con scripts.
 - Plan completo aprobado: C:\Users\andre\.claude\plans\contexto-del-proyecto-elegant-penguin.md
 
 ## Comandos
