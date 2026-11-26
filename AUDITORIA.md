@@ -184,6 +184,8 @@
 - **Corrección:** enfocar el campo nuevo; reutilizar `Dialog variant="drawer"` para el menú; ids + `aria-activedescendant` en Select.
 
 ### M-18 · Variables de entorno sin validar ni documentar — VERIFICADO (código) · efecto de NaN en el throttler: SOSPECHA
+
+> **Estado: CORREGIDO (2026-11-26).** `config.ts` valida TODAS las variables con Zod (`parseEnv`/`readEnv`): un valor mal escrito detiene la app y dice cuál revisar; los límites de peticiones usan esa lectura validada. Documentadas en .env.example y DESPLIEGUE.md. Pruebas en `config.test.ts`, incluida una que comprueba el .env real del equipo sin mostrar valores. Verificado: con `THROTTLE_LIMIT=abc` no arranca; con el .env real sí.
 - **Dónde:** `apps/api/src/app.module.ts:22` (`THROTTLE_LIMIT`), `auth/auth.controller.ts:12` (`AUTH_THROTTLE_LIMIT`), `scripts/backup.mjs:10-11` (`BACKUP_KEEP`, `BACKUP_DIR` resuelto desde la carpeta actual).
 - **Evidencia:** faltan en `.env.example`: `THROTTLE_LIMIT`, `AUTH_THROTTLE_LIMIT`, `LOGO_PATH`, `BACKUP_DIR`, `BACKUP_KEEP`, `WEB_DIST`, `WEB_PORT`, `API_URL`; la tabla de `docs/DESPLIEGUE.md:91-98` no incluye `AUTH_SECRET` ni los límites. `.env.example` trae `CORS_ORIGINS=http://localhost:5173` (solo útil en desarrollo).
 - **Riesgo:** un valor mal escrito puede apagar el límite de intentos sin aviso (o borrar copias, M-3).

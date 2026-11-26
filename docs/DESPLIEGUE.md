@@ -104,3 +104,9 @@ Solo tiene sentido cuando existan usuarios y contraseñas. Requiere un servidor 
 | `BACKUP_DIR` / `BACKUP_KEEP` | Carpeta de los backups y cuántas copias automáticas conservar (entero desde 1; 30 por defecto o si el valor no es válido). |
 | `WEB_DIST` | Carpeta de la web compilada (por defecto `apps/web/dist`). |
 | `TZ` | Zona horaria (`America/Bogota`). |
+| `THROTTLE_LIMIT` | (Opcional) Peticiones por minuto por dirección; 120 por defecto. |
+| `AUTH_THROTTLE_LIMIT` | (Opcional) Intentos de acceso por minuto por dirección; por defecto 10 en el inicio de sesión y 5 en la creación del primer administrador. |
+| `LOGO_PATH` | (Opcional) Imagen del logo para el comprobante en PDF; por defecto `apps/web/public/logo-horizontal-color.png`. |
+| `API_URL` / `WEB_PORT` | Solo para `npm run dev` (desarrollo): a qué API apunta la web y en qué puerto corre. |
+
+**Si un valor está mal escrito** (por ejemplo `THROTTLE_LIMIT=abc` o `PORT=70000`), la app **no arranca** y la ventana de `start.bat` (y `logs\\`) dice cuál variable revisar y qué valor espera. Una variable vacía (`VARIABLE=`) es lo mismo que no ponerla.

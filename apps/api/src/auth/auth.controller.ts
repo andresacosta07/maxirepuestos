@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { authAttemptsPerMinute } from '../config';
 import { Throttle } from '@nestjs/throttler';
 import { changePinSchema, loginSchema, setupSchema, type ChangePinInput, type LoginInput, type SetupInput } from '@maxi/shared';
 import type { Request, Response } from 'express';
@@ -8,24 +9,24 @@ import { SESSION_COOKIE, readCookie, sessionCookieOptions } from './cookies';
 import { Public, Roles } from './decorators';
 import { currentUser } from './request-context';
 
-/** Attempts per minute per address on the sensitive routes (AUTH_THROTTLE_LIMIT in .env overrides it; the tests use it). */
-const attemptsPerMinute = (fallback: number): number => Number(process.env.AUTH_THROTTLE_LIMIT ?? fallback);
+/** Intentos por minuto por dirección en las rutas sensibles (AUTH_THROTTLE_LIMIT del .env, validado, lo cambia; las pruebas lo usan). */
+const attemptsPerMinute = (fallback: number): number => authAttemptsPerMinute(fallback);
 
 const clientOf = (req: Request) => ({ ip: req.ip, userAgent: req.headers['user-agent'] });
 
-/** Sign-in, sign-out and "who am I". Both roles may use the routes that need a session. */
+/** Iniciar y cerrar sesión, y «quién soy». Los dos roles pueden usar las rutas que necesitan sesión. */
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  /** The web asks this before anything else: show the sign-in screen, or the first-run setup. */
+  /** La web pregunta esto antes que nada: mostrar la pantalla de acceso o la de primer arranque. */
   @Public()
   @Get('status')
   async status() {
     return { needsSetup: await this.auth.needsSetup() };
   }
 
-  /** Creates the first administrator. It only works while there are no users. */
+  /** Crea el primer administrador. Solo funciona mientras no hay usuarios. */
   @Public()
   @Throttle({ default: { limit: attemptsPerMinute(5), ttl: 60_000 } })
   @HttpCode(200)
@@ -34,7 +35,7 @@ export class AuthController {
     return this.startSession(await this.auth.setup(body, clientOf(req)), req, res);
   }
 
-  /** At most 10 attempts a minute from one address, on top of the lock after 5 wrong PINs for one user. */
+  /** Máximo 10 intentos por minuto desde una dirección, además del bloqueo tras 5 PIN equivocados de un usuario. */
   @Public()
   @Throttle({ default: { limit: attemptsPerMinute(10), ttl: 60_000 } })
   @HttpCode(200)

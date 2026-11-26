@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { generalRequestsPerMinute } from './config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
@@ -18,8 +19,8 @@ import { SalesModule } from './sales/sales.module';
 
 @Module({
   imports: [
-    // General limit per IP per minute (THROTTLE_LIMIT in .env; 120 by default).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.THROTTLE_LIMIT ?? 120) }]),
+    // Límite general de peticiones por minuto por dirección (THROTTLE_LIMIT del .env, validado; 120 por defecto).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: generalRequestsPerMinute() }]),
     PrismaModule,
     AuditModule,
     AuthModule,
