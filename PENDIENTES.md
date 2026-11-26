@@ -36,7 +36,7 @@ Decisión del usuario (2026-11-25): la instalación definitiva se hace al termin
 
 - [x] Arranque automático (2026-11-26): la tarea «MAXIREPUESTOS servidor» abre la app al iniciar sesión el usuario andre. Google Drive también arranca solo.
 - [x] Backup agendado (2026-11-26): lunes a sábado 4:50 pm, copia local en la carpeta backups y en Google Drive (maxirepuestosdela24@gmail.com, carpeta Backups, `BACKUP_CLOUD_DIR`). El `.env` está guardado a mano en esa carpeta.
-- [ ] Marcar como **Privada** la red Wi-Fi del taller (para que los equipos del taller entren por la red local, además de Tailscale).
+- [x] Wi-Fi «Network2_5G» marcada como Privada (2026-11-26): los equipos de esa red entran por http://192.168.40.53:3000 sin Tailscale. Si el taller usa otra Wi-Fi, marcarla igual.
 
 ## Decisiones ya tomadas (no son pendientes)
 
