@@ -6,9 +6,12 @@
     "packages/*",
     "apps/*"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "npm run build -w @maxi/shared \u0026\u0026 concurrently -n api,web -c blue,red \"npm run dev -w @maxi/api\" \"npm run dev -w @maxi/web\"",
-    "build": "npm run build -w @maxi/shared \u0026\u0026 npm run build -w @maxi/api \u0026\u0026 npm run build -w @maxi/web && node scripts/build-check.mjs stamp",
+    "dev": "npm run build -w @maxi/shared && concurrently -n api,web -c blue,red \"npm run dev -w @maxi/api\" \"npm run dev -w @maxi/web\"",
+    "build": "npm run build -w @maxi/shared && npm run build -w @maxi/api && npm run build -w @maxi/web && node scripts/build-check.mjs stamp",
     "test": "npm run test --workspaces --if-present",
     "db:migrate": "npm run db:migrate -w @maxi/api",
     "db:seed": "npm run db:seed -w @maxi/api",
