@@ -17,7 +17,7 @@
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
 ### Seguridad
-- [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado).
+- [ ] Menores: B-3 (saber si un usuario existe).
 
 ### Integridad de los datos
 

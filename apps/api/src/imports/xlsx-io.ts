@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { MAX_UNCOMPRESSED_BYTES, MAX_ZIP_ENTRIES, zipUncompressedSize } from './zip-size';
 import ExcelJS from 'exceljs';
 import {
   IMPORT_COLUMNS,
@@ -18,9 +19,9 @@ import {
 import { safeCell } from '../inventory/export.service';
 
 export interface SheetRow {
-  /** Row number in the Excel file (the header is row 1 in the template). */
+  /** Número de fila en el Excel (en la plantilla el encabezado es la fila 1). */
   rowNumber: number;
-  /** The sheet it came from (only in the owner's multi-sheet workbook). */
+  /** La hoja de donde salió (solo en el libro del dueño, que tiene varias hojas). */
   sheet?: string;
   cells: RawRow;
 }
@@ -28,10 +29,10 @@ export interface SheetRow {
 export interface ParsedSheet {
   rows: SheetRow[];
   ignoredColumns: string[];
-  /** True when the file was the owner's workbook (one sheet per category) and not the template. */
+  /** true cuando el archivo era el libro del dueño (una hoja por categoría) y no la plantilla. */
   legacy: boolean;
   sheets: string[];
-  /** Empty rows with formulas that were skipped (only in the owner's workbook). */
+  /** Filas vacías con fórmulas que se saltaron (solo en el libro del dueño). */
   skippedBlankRows?: number;
 }
 
@@ -47,7 +48,7 @@ const VALIDATED_ROWS = 2000;
 
 const NOT_EXCEL = 'El archivo no es un Excel válido (.xlsx). Descarga la plantilla y usa ese formato.';
 
-/** Reduces an ExcelJS cell value to a plain value. Formula errors become {} so every validator rejects them. */
+/** Convierte el valor de una celda de ExcelJS en un valor simple. Los errores de fórmula quedan como {} para que toda validación los rechace. */
 function plainValue(value: ExcelJS.CellValue): unknown {
   if (value === null || value === undefined) return undefined;
   if (value instanceof Date) return value;
@@ -69,6 +70,12 @@ function assertLooksLikeXlsx(buffer: unknown): asserts buffer is Buffer {
     throw new BadRequestException(`El archivo supera el máximo de ${MAX_IMPORT_BYTES / 1024 / 1024} MB.`);
   }
   if (!ZIP_MAGIC.every((byte, i) => buffer[i] === byte)) throw new BadRequestException(NOT_EXCEL);
+  // Antes de abrirlo: lo que ocuparía descomprimido, leído del índice del ZIP (un archivo manipulado podría agotar la memoria).
+  const unzipped = zipUncompressedSize(buffer);
+  if (!unzipped) throw new BadRequestException(NOT_EXCEL);
+  if (unzipped.bytes > MAX_UNCOMPRESSED_BYTES || unzipped.entries > MAX_ZIP_ENTRIES) {
+    throw new BadRequestException('El archivo es demasiado grande por dentro para ser un Excel de inventario. Revisa que sea la plantilla correcta.');
+  }
 }
 
 async function loadWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
@@ -82,7 +89,7 @@ async function loadWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
 }
 
 export interface ReadOptions {
-  /** The general margin (0.45): in the owner's Excel every row repeats it, and a margin equal to the general one is not "own". */
+  /** La utilidad general (0.45): en el Excel del dueño cada fila la repite, y una utilidad igual a la general no es «propia». */
   generalMargin?: number;
 }
 
@@ -90,7 +97,7 @@ const HEADER_SEARCH_ROWS = 10;
 const stringOf = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '');
 const isNA = (value: unknown): boolean => typeof value === 'string' && ['na', 'n/a', '-'].includes(value.trim().toLowerCase());
 
-/** Reads the standard template (the products sheet, headers on row 1). Null when the sheet is not in that format. */
+/** Lee la plantilla estándar (hoja de productos, encabezados en la fila 1). null si la hoja no tiene ese formato. */
 function readTemplateSheet(sheet: ExcelJS.Worksheet): ParsedSheet | { error: string } {
   if (sheet.rowCount - 1 > MAX_IMPORT_ROWS) {
     throw new BadRequestException(`Máximo ${MAX_IMPORT_ROWS} filas por archivo (el archivo tiene ${sheet.rowCount - 1}). Divídelo en varios.`);
@@ -117,8 +124,9 @@ function readTemplateSheet(sheet: ExcelJS.Worksheet): ParsedSheet | { error: str
 }
 
 /**
- * Reads the owner's current Excel as it is: one sheet per category (the sheet name is the category), the headers on row 4 or near,
- * and columns that vary by sheet. Only the net price, no reference, a reference typed over its header… are all handled here.
+ * Lee el Excel actual del dueño tal cual: una hoja por categoría (el nombre de la hoja es la categoría), los encabezados en la
+ * fila 4 o cerca, y columnas que cambian según la hoja. Solo precio neto, sin referencia, una referencia escrita sobre su
+ * encabezado…: todo eso se resuelve aquí.
  */
 function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): ParsedSheet | null {
   const rows: SheetRow[] = [];
@@ -129,7 +137,7 @@ function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): P
   for (const sheet of workbook.worksheets) {
     if (LEGACY_SKIP_SHEETS.has(sheet.name.trim().toLowerCase())) continue;
 
-    // The header row: the first one (near the top) that has brand and quantity columns.
+    // La fila de encabezados: la primera (cerca del inicio) que tiene columnas de marca y cantidad.
     let headerRow = 0;
     for (let r = 1; r <= Math.min(HEADER_SEARCH_ROWS, sheet.rowCount) && headerRow === 0; r++) {
       const roles: Array<LegacyRole | undefined> = [];
@@ -153,9 +161,9 @@ function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): P
 
     for (const { column, text, role } of headerCells) {
       let assigned: LegacyRole | undefined = role;
-      // The first column is always the application (its header can be "APLICACIÓN" or the category's own name).
+      // La primera columna siempre es la aplicación (su encabezado puede ser «APLICACIÓN» o el nombre de la categoría).
       if (column === firstColumn && !headerCells.some((h) => h.role === 'application')) assigned = 'application';
-      // Not recognized, between brand and quantity, and no "REFERENCIA" header: a reference typed over its header.
+      // No reconocida, entre marca y cantidad, y sin encabezado «REFERENCIA»: es una referencia escrita sobre su encabezado.
       else if (assigned === undefined && !hasRef && !taken.has('ref') && column > brandColumn && column < quantityColumn) assigned = 'ref';
       if (assigned === undefined || assigned === 'ignored') {
         if (text.trim()) ignored.add(text.trim());
@@ -179,7 +187,7 @@ function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): P
           if (!isBlankValue(value) && !isNA(value)) extras.push(`${extraLabels.get(column) ?? ''} ${stringOf(value)}`.trim());
         } else values.set(role, value);
       }
-      // The owner's sheets keep many empty rows with formulas (quantity and price in 0): with no application, brand or reference there is nothing to import.
+      // Las hojas del dueño tienen muchas filas vacías con fórmulas (cantidad y precio en 0): sin aplicación, marca ni referencia no hay nada que importar.
       if (['application', 'brand', 'ref'].every((role) => isBlankValue(values.get(role as LegacyRole)))) {
         if (values.size > 0 && [...values.values()].some((v) => !isBlankValue(v))) skippedBlank += 1;
         continue;
@@ -194,18 +202,18 @@ function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): P
       const margin = values.get('marginPct');
       const cells: RawRow = {
         category,
-        // A row with no stock written has none.
+        // Una fila sin stock escrito no tiene stock.
         quantity: isBlankValue(values.get('quantity')) ? 0 : values.get('quantity'),
         brand: brandValue,
-        // Sheets without a reference column (grease, brake fluid): the application identifies the product.
+        // Hojas sin columna de referencia (grasa, líquido de frenos): la aplicación identifica el producto.
         ref: isBlankValue(values.get('ref')) ? application.slice(0, 60) || undefined : values.get('ref'),
         application: [application, ...extras].filter(Boolean).join(' · ') || undefined,
         locations: values.get('locations'),
         position: placement.position,
         side: placement.side,
-        // Sheets with only the net price: it is the cost (the supplier's discount is set in Configuración).
+        // Hojas con solo el precio neto: ese es el costo (el descuento del proveedor se pone en Configuración).
         costGross: isBlankValue(values.get('costGross')) ? values.get('net') : values.get('costGross'),
-        // 45 % in every row is just the general margin: those products must FOLLOW the configuration, not have an own margin.
+        // Un 45 % en cada fila es solo la utilidad general: esos productos deben SEGUIR la configuración, no tener utilidad propia.
         marginPct: typeof margin === 'number' && options.generalMargin !== undefined && samePercent(margin, options.generalMargin) ? undefined : margin,
         sku: values.get('sku'),
         supplier: values.get('supplier'),
@@ -223,7 +231,7 @@ function readLegacyWorkbook(workbook: ExcelJS.Workbook, options: ReadOptions): P
   return sheets.length === 0 ? null : { rows, ignoredColumns: [...ignored], legacy: true, sheets, skippedBlankRows: skippedBlank };
 }
 
-/** Reads the products. Macros are never executed: the file is only read as data. Accepts the standard template or the owner's own workbook. */
+/** Lee los productos. Nunca se ejecutan macros: el archivo solo se lee como datos. Acepta la plantilla estándar o el libro propio del dueño. */
 export async function readImportFile(buffer: unknown, options: ReadOptions = {}): Promise<ParsedSheet> {
   assertLooksLikeXlsx(buffer);
   const workbook = await loadWorkbook(buffer);
@@ -236,7 +244,7 @@ export async function readImportFile(buffer: unknown, options: ReadOptions = {})
   if (legacy) return legacy;
   throw new BadRequestException(template.error);
 }
-// ---------- Template ----------
+// ---------- Plantilla ----------
 
 const TEXT_COLUMNS: ReadonlySet<ImportColumnKey> = new Set(['sku', 'ref', 'barcode', 'position', 'locations']);
 const PERCENT_COLUMNS: ReadonlySet<ImportColumnKey> = new Set(['marginPct']);
@@ -248,7 +256,7 @@ export interface TemplateLists {
   sides: string[];
 }
 
-/** The standard template: products sheet with dropdowns, instructions, and the lists of valid values. */
+/** La plantilla estándar: hoja de productos con listas desplegables, instrucciones y las listas de valores válidos. */
 export async function buildTemplate(templateLists: TemplateLists): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const products = workbook.addWorksheet(SHEET_NAME);
@@ -319,7 +327,7 @@ export async function buildTemplate(templateLists: TemplateLists): Promise<Buffe
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-// ---------- Error report ----------
+// ---------- Reporte de errores ----------
 
 const cellForReport = (value: unknown): string | number | boolean | null => {
   if (value === undefined || value === null) return null;
@@ -328,7 +336,7 @@ const cellForReport = (value: unknown): string | number | boolean | null => {
   return typeof value === 'string' ? safeCell(value) : '(valor no válido)';
 };
 
-/** The rows that were not imported, with the reason, ready to fix and upload again. */
+/** Las filas que no se importaron, con el motivo, listas para corregir y volver a subir. */
 export async function buildErrorReport(issues: RowIssue[]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Errores');
