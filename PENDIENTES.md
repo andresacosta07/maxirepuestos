@@ -16,12 +16,7 @@
 
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
-### Seguridad
-- [ ] Menores: B-3 (saber si un usuario existe).
-
-### Integridad de los datos
-
-### Uso diario
+> Seguridad, integridad de datos y uso diario: TERMINADOS (2026-11-26). Queda solo mantenimiento.
 
 ### Mantenimiento
 - [ ] **M-11 / M-12** La utilidad de una venta y la vista previa del cierre están calculadas fuera de `packages/shared`.

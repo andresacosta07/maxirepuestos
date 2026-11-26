@@ -5,10 +5,10 @@ import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { fakeVerifyPin, hashPin, hashToken, newSessionToken, verifyPin } from './pin-hasher';
 
-/** A session lasts 12 hours from the last time it was used. */
+/** Una sesión dura 12 horas desde la última vez que se usó. */
 export const SESSION_HOURS = 12;
 export const SESSION_MS = SESSION_HOURS * 60 * 60 * 1000;
-/** `lastSeenAt` is refreshed at most once a minute (so reading screens does not write to the database every time). */
+/** `lastSeenAt` se actualiza como máximo una vez por minuto (así consultar pantallas no escribe en la base cada vez). */
 const TOUCH_EVERY_MS = 60_000;
 
 const BAD_CREDENTIALS = 'Usuario o PIN incorrecto';
@@ -38,7 +38,7 @@ export class AuthService {
     private readonly audit: AuditService,
   ) {}
 
-  /** True while nobody has an account yet: the first person to open the app creates the administrator. */
+  /** true mientras nadie tiene cuenta: la primera persona que abre la app crea al administrador. */
   async needsSetup(): Promise<boolean> {
     return (await this.prisma.user.count({ where: { username: { not: null } } })) === 0;
   }
@@ -48,7 +48,7 @@ export class AuthService {
     const created = await guarded(
       () =>
         this.prisma.$transaction(async (tx) => {
-          // Checked inside the transaction so two simultaneous requests cannot both become the first administrator.
+          // Se revisa dentro de la transacción para que dos peticiones simultáneas no creen ambas al primer administrador.
           if ((await tx.user.count({ where: { username: { not: null } } })) > 0) {
             throw new ForbiddenException('El sistema ya tiene usuarios. Inicia sesión.');
           }
@@ -65,9 +65,10 @@ export class AuthService {
   }
 
   /**
-   * Same answer for "no such user" and "wrong PIN"; five wrong PINs in a row lock that user (10, 30, then 60 minutes).
-   * Every step on the counters is ONE atomic statement with its condition in the WHERE, so simultaneous attempts cannot
-   * skip the count (each wrong PIN adds exactly one) and a right PIN that arrives once the account got locked is refused.
+   * Misma respuesta para «el usuario no existe» y «PIN equivocado»; cinco PIN equivocados seguidos bloquean al usuario (10, 30
+   * y luego 60 minutos). Cada paso en los contadores es UNA sola sentencia atómica con su condición en el WHERE: los intentos
+   * simultáneos no se saltan el conteo (cada PIN equivocado suma exactamente uno) y un PIN correcto que llega con la cuenta ya
+   * bloqueada se rechaza.
    */
   async login(input: LoginInput, client: ClientInfo): Promise<NewSession> {
     const user = await this.prisma.user.findUnique({ where: { username: input.username } });
@@ -75,11 +76,16 @@ export class AuthService {
       await fakeVerifyPin(input.pin); // same time as a real check
       throw new UnauthorizedException(BAD_CREDENTIALS);
     }
-    if (isLocked(user.lockedUntil)) throw tooManyAttempts(minutesLeft(user.lockedUntil));
+    if (isLocked(user.lockedUntil)) {
+      // Mismo tiempo de respuesta que un PIN revisado (B-3): el aviso «espera N minutos» se mantiene porque le sirve a la persona
+      // real (decisión documentada en AUDITORIA.md), pero la demora no delata nada más.
+      await fakeVerifyPin(input.pin);
+      throw tooManyAttempts(minutesLeft(user.lockedUntil));
+    }
 
     if (!(await verifyPin(input.pin, user.passwordHash))) return this.wrongPin(user.id, client, FROM_LOGIN);
 
-    // Signs in only if, by now, nobody locked the account (another attempt may have reached the limit meanwhile).
+    // Entra solo si, a esta altura, nadie bloqueó la cuenta (otro intento pudo llegar al límite mientras tanto).
     const unlocked = await this.prisma.user.updateMany({ where: { id: user.id, ...NOT_LOCKED() }, data: { failedLogins: 0, lockedUntil: null, lockLevel: 0 } });
     if (unlocked.count === 0) throw tooManyAttempts(await this.lockMinutesLeft(user.id));
     const session = await this.openSession(user, client);
@@ -102,7 +108,7 @@ export class AuthService {
     }
 
     const minutes = lockMinutesFor(lockLevel);
-    // Only ONE of several simultaneous attempts performs the lock: the condition on failedLogins is checked in the same statement.
+    // Solo UNO de varios intentos simultáneos hace el bloqueo: la condición sobre failedLogins se revisa en la misma sentencia.
     const locked = await this.prisma.user.updateMany({
       where: { id: userId, failedLogins: { gte: MAX_FAILED_LOGINS } },
       data: { failedLogins: 0, lockLevel: { increment: 1 }, lockedUntil: new Date(Date.now() + minutes * 60_000) },
@@ -132,7 +138,7 @@ export class AuthService {
     await this.audit.log({ entity: 'User', entityId: user.id, action: 'LOGOUT', userId: user.id, ip });
   }
 
-  /** Returns the signed-in person for a cookie value, or null (no cookie, unknown, expired, or the user was deactivated). */
+  /** La persona con sesión para el valor de una cookie, o null (sin cookie, desconocida, vencida o usuario desactivado). */
   async authenticate(token: string | null): Promise<SessionUser | null> {
     if (!token) return null;
     const session = await this.prisma.session.findUnique({ where: { tokenHash: hashToken(token) }, include: { user: true } });
@@ -149,7 +155,7 @@ export class AuthService {
     return toSessionUser(session.user);
   }
 
-  /** The person changes their own PIN: it asks for the current one, and every OTHER session of theirs is closed. */
+  /** La persona cambia su propio PIN: pide el actual y se cierran todas sus OTRAS sesiones. */
   async changePin(user: SessionUser, currentToken: string | null, input: ChangePinInput, ip?: string): Promise<void> {
     const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     if (isLocked(row.lockedUntil)) throw tooManyAttempts(minutesLeft(row.lockedUntil));
@@ -189,15 +195,15 @@ const FROM_CHANGE_PIN: WrongPinSource = {
   closeSessionsOnLock: true,
 };
 
-/** The WHERE part that matches an account that is not locked right now. */
+/** La parte del WHERE que corresponde a una cuenta que no está bloqueada ahora. */
 const NOT_LOCKED = () => ({ OR: [{ lockedUntil: null }, { lockedUntil: { lte: new Date() } }] });
 
 const isLocked = (lockedUntil: Date | null): boolean => lockedUntil !== null && lockedUntil > new Date();
 
-/** Whole minutes still to wait (at least 1). */
+/** Minutos enteros que faltan por esperar (al menos 1). */
 const minutesLeft = (lockedUntil: Date | null): number => Math.max(1, Math.ceil(((lockedUntil?.getTime() ?? 0) - Date.now()) / 60_000));
 
-/** 429 with a message that says how long to wait. */
+/** 429 con un mensaje que dice cuánto esperar. */
 function tooManyAttempts(minutes: number): HttpException {
   return new HttpException(
     { message: `Demasiados intentos. Espera ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'} e inténtalo de nuevo.`, statusCode: 429 },
