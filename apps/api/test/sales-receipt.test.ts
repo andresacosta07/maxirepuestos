@@ -57,6 +57,9 @@ describe('comprobante de venta en PDF', () => {
   it('exige sesión y una venta que exista', async () => {
     assert.equal((await app.newClient().download(`/sales/${sale.id}/receipt.pdf`)).status, 401);
     assert.equal((await app.vendedor.download('/sales/no-existe/receipt.pdf')).status, 404);
+    // B-9: la consulta se valida con Zod: un valor raro o un parámetro desconocido se rechazan.
+    assert.equal((await app.vendedor.download(`/sales/${sale.id}/receipt.pdf?download=si`)).status, 400);
+    assert.equal((await app.vendedor.download(`/sales/${sale.id}/receipt.pdf?otro=1`)).status, 400);
   });
 
   it('se genera al momento y NO guarda nada: ni filas nuevas ni auditoría', async () => {

@@ -21,12 +21,15 @@ import { SalesService } from './sales.service';
 const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
 
 /**
- * The price check shows the profit (so the cost can be worked out): its own limit per address, generous for selling
- * (it is asked again for every price typed and for every line when the sale is reviewed) but slow for going through the catalog.
+ * La verificación de precio muestra la utilidad (con ella se puede deducir el costo): tiene su propio límite por dirección,
+ * holgado para vender (se pide de nuevo con cada precio escrito y con cada línea al revisar la venta) pero lento para recorrer el catálogo.
  */
 export const PRICE_CHECKS_PER_MINUTE = 60;
 
-/** Sales are for the salesperson and the administrator. Responses never include the cost of a part. */
+/** Consulta del comprobante: solo ?download=1 (descargar en vez de mostrar); cualquier otro parámetro se rechaza (B-9). */
+const receiptQuerySchema = z.object({ download: z.enum(['1']).optional() }).strict();
+
+/** Las ventas son del vendedor y del administrador. Las respuestas nunca incluyen el costo de un repuesto. */
 @Roles('ADMIN', 'VENDEDOR')
 @Controller('sales')
 export class SalesController {
@@ -59,20 +62,24 @@ export class SalesController {
     return this.sales.read(id);
   }
 
-  /** Real profit of the sale (with the cost saved on its lines): administrator only. */
+  /** Utilidad real de la venta (con el costo guardado en sus líneas): solo el administrador. */
   @Roles('ADMIN')
   @Get(':id/profit')
   profit(@Param('id', idPipe) id: string) {
     return this.sales.profit(id);
   }
 
-  /** The receipt PDF, generated on demand (not stored). ?download=1 saves it instead of showing it. */
+  /** El PDF del comprobante, generado al pedirlo (no se guarda). ?download=1 lo descarga en vez de mostrarlo. */
   @Get(':id/receipt.pdf')
-  async receipt(@Param('id', idPipe) id: string, @Query('download') download: string | undefined, @Res({ passthrough: true }) res: Response) {
+  async receipt(
+    @Param('id', idPipe) id: string,
+    @Query(new ZodValidationPipe(receiptQuerySchema)) query: z.infer<typeof receiptQuerySchema>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const { file, filename } = await this.sales.receiptPdf(id);
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="${filename}"`,
+      'Content-Disposition': `${query.download === '1' ? 'attachment' : 'inline'}; filename="${filename}"`,
       'Cache-Control': 'no-store',
     });
     return new StreamableFile(file);
@@ -83,7 +90,7 @@ export class SalesController {
     return this.sales.addPayment(id, body, req.ip);
   }
 
-  /** Only an administrator corrects a sale. */
+  /** Solo un administrador corrige (anula) una venta. */
   @Roles('ADMIN')
   @HttpCode(200)
   @Post(':id/void')
