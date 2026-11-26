@@ -197,6 +197,8 @@
 - **Corrección:** reiniciar página/tipo dentro del mismo `onChange`.
 
 ### M-20 · «Por pedir» pinta todas las filas, sin paginación — SOSPECHA (depende del tamaño del inventario real)
+
+> **Estado: CORREGIDO (2026-11-26).** Medido en el navegador con 250 filas: 20–37 ms por tecla (sin problema real). Aun así, los grupos recogidos ya no se dibujan (127 filas en vez de 250; 16–18 ms por tecla) y los grupos se arman sin copiar la lista. Paginar o dibujar por partes queda para cuando los datos reales lo justifiquen.
 - **Dónde:** `features/orders/SuggestionsTab.tsx:113-126, 252, 289-356` (grupos recogidos solo con `hidden`, un `<select>` de proveedores por fila, re-render completo por tecla, copia de arreglo por inserción).
 - **Riesgo:** al cargar el Excel real con muchos agotados, la pantalla puede volverse lenta.
 - **Corrección:** no montar grupos recogidos, fila con `memo`, `push` en vez de copiar; paginar o virtualizar por encima de ~300 filas.

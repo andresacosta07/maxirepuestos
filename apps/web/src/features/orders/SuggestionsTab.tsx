@@ -117,7 +117,9 @@ export function SuggestionsTab() {
         // What is already on order (enough to reach the target) lives in "Pedidos realizados", not here.
         if (item.covered) continue;
         const supplierId = movedTo[item.productId] ?? group.supplier?.id ?? NO_SUPPLIER;
-        map.set(supplierId, [...(map.get(supplierId) ?? []), { item, supplierId }]);
+        const rows = map.get(supplierId);
+        if (rows) rows.push({ item, supplierId });
+        else map.set(supplierId, [{ item, supplierId }]);
       }
     }
     const names = new Map((catalogs.data?.suppliers ?? []).map((s) => [s.id, s.name]));
@@ -249,114 +251,117 @@ export function SuggestionsTab() {
               </p>
             )}
 
-            <div className={`overflow-x-auto ${folded ? 'hidden' : ''}`}>
-              <table className="w-full min-w-[960px] text-left text-sm">
-                <caption className="sr-only">Productos por pedir a {supplier?.name ?? 'proveedor sin asignar'}</caption>
-                <thead className="text-xs uppercase tracking-wide text-muted">
-                  <tr>
-                    <th scope="col" className="w-10 px-4 py-2">
-                      <GroupCheckbox
-                        chosen={chosen.length}
-                        total={rows.length}
-                        label={`Marcar todos los de ${supplier?.name ?? 'sin proveedor'}`}
-                        onChange={(value) => pickAll(rows, value)}
-                      />
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Producto
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Posición
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Lado
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Estado
-                    </th>
-                    <th scope="col" className="px-2 py-2 text-right">
-                      Stock
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Cantidad
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      Pedir a
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map(({ item }) => (
-                    <tr key={item.productId} className={`border-t border-line ${isPicked(item) ? '' : 'opacity-70'}`}>
-                      <td className="px-4 py-3">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-[var(--color-primary)]"
-                          checked={isPicked(item)}
-                          onChange={(e) => setPicked((p) => ({ ...p, [item.productId]: e.target.checked }))}
-                          aria-label={`Incluir ${item.brand} ${item.ref} en el pedido`}
+            {/* Un grupo recogido no se dibuja (M-20): con muchos productos sin proveedor eran cientos de filas ocultas. */}
+            {!folded && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[960px] text-left text-sm">
+                  <caption className="sr-only">Productos por pedir a {supplier?.name ?? 'proveedor sin asignar'}</caption>
+                  <thead className="text-xs uppercase tracking-wide text-muted">
+                    <tr>
+                      <th scope="col" className="w-10 px-4 py-2">
+                        <GroupCheckbox
+                          chosen={chosen.length}
+                          total={rows.length}
+                          label={`Marcar todos los de ${supplier?.name ?? 'sin proveedor'}`}
+                          onChange={(value) => pickAll(rows, value)}
                         />
-                      </td>
-                      <td className="max-w-[24rem] px-2 py-3">
-                        <span className="font-semibold">
-                          {item.brand} <span className="text-muted">·</span> {item.ref}
-                        </span>
-                        <span className="line-clamp-1 block text-muted">{item.application}</span>
-                        <span className="font-mono text-xs text-muted">{item.sku}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-3">{dash(item.position)}</td>
-                      <td className="whitespace-nowrap px-2 py-3">{dash(item.side)}</td>
-                      <td className="px-2 py-3">
-                        <StockBadge status={item.stockStatus} shortfall={item.shortfall} onOrder={item.onOrder} />
-                        {item.covered && <span className="mt-1 block text-xs text-muted">Lo ya pedido cubre el objetivo.</span>}
-                      </td>
-                      <td className="tabular px-2 py-3 text-right">
-                        {formatInt(item.stockOnHand)} <span className="text-xs text-muted">/ obj. {formatInt(item.targetStock)}</span>
-                      </td>
-                      <td className="px-2 py-3">
-                        <label className="sr-only" htmlFor={`q-${item.productId}`}>
-                          Cantidad a pedir de {item.brand} {item.ref}
-                        </label>
-                        <input
-                          id={`q-${item.productId}`}
-                          className="input tabular !min-h-9 !w-20"
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          step={1}
-                          value={quantityOf(item)}
-                          onChange={(e) => setQuantities((q) => ({ ...q, [item.productId]: e.target.value }))}
-                          aria-invalid={isPicked(item) && !validQuantity(item)}
-                        />
-                      </td>
-                      <td className="px-2 py-3">
-                        <label className="sr-only" htmlFor={`s-${item.productId}`}>
-                          Proveedor de {item.brand} {item.ref}
-                        </label>
-                        <select
-                          id={`s-${item.productId}`}
-                          className="input !min-h-9 w-auto min-w-36"
-                          value={supplierId}
-                          onChange={(e) => {
-                            const target = e.target.value;
-                            setMovedTo((m) => ({ ...m, [item.productId]: target }));
-                            // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
-                            if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
-                          }}
-                        >
-                          <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
-                          {suppliers.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Producto
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Posición
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Lado
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Estado
+                      </th>
+                      <th scope="col" className="px-2 py-2 text-right">
+                        Stock
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Cantidad
+                      </th>
+                      <th scope="col" className="px-2 py-2">
+                        Pedir a
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map(({ item }) => (
+                      <tr key={item.productId} className={`border-t border-line ${isPicked(item) ? '' : 'opacity-70'}`}>
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[var(--color-primary)]"
+                            checked={isPicked(item)}
+                            onChange={(e) => setPicked((p) => ({ ...p, [item.productId]: e.target.checked }))}
+                            aria-label={`Incluir ${item.brand} ${item.ref} en el pedido`}
+                          />
+                        </td>
+                        <td className="max-w-[24rem] px-2 py-3">
+                          <span className="font-semibold">
+                            {item.brand} <span className="text-muted">·</span> {item.ref}
+                          </span>
+                          <span className="line-clamp-1 block text-muted">{item.application}</span>
+                          <span className="font-mono text-xs text-muted">{item.sku}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-3">{dash(item.position)}</td>
+                        <td className="whitespace-nowrap px-2 py-3">{dash(item.side)}</td>
+                        <td className="px-2 py-3">
+                          <StockBadge status={item.stockStatus} shortfall={item.shortfall} onOrder={item.onOrder} />
+                          {item.covered && <span className="mt-1 block text-xs text-muted">Lo ya pedido cubre el objetivo.</span>}
+                        </td>
+                        <td className="tabular px-2 py-3 text-right">
+                          {formatInt(item.stockOnHand)} <span className="text-xs text-muted">/ obj. {formatInt(item.targetStock)}</span>
+                        </td>
+                        <td className="px-2 py-3">
+                          <label className="sr-only" htmlFor={`q-${item.productId}`}>
+                            Cantidad a pedir de {item.brand} {item.ref}
+                          </label>
+                          <input
+                            id={`q-${item.productId}`}
+                            className="input tabular !min-h-9 !w-20"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            step={1}
+                            value={quantityOf(item)}
+                            onChange={(e) => setQuantities((q) => ({ ...q, [item.productId]: e.target.value }))}
+                            aria-invalid={isPicked(item) && !validQuantity(item)}
+                          />
+                        </td>
+                        <td className="px-2 py-3">
+                          <label className="sr-only" htmlFor={`s-${item.productId}`}>
+                            Proveedor de {item.brand} {item.ref}
+                          </label>
+                          <select
+                            id={`s-${item.productId}`}
+                            className="input !min-h-9 w-auto min-w-36"
+                            value={supplierId}
+                            onChange={(e) => {
+                              const target = e.target.value;
+                              setMovedTo((m) => ({ ...m, [item.productId]: target }));
+                              // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
+                              if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
+                            }}
+                          >
+                            <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
+                            {suppliers.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         );
       })}
