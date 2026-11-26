@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { LoadErrorRow } from '../../components/LoadError';
 import { Dialog } from '../../components/Dialog';
 import { PlusIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
@@ -110,6 +111,7 @@ export function MechanicsTab() {
                 </td>
               </tr>
             )}
+            {mechanics.isError && <LoadErrorRow colSpan={3} what="los mecánicos" error={mechanics.error} onRetry={() => void mechanics.refetch()} />}
             {mechanics.data?.length === 0 && (
               <tr>
                 <td colSpan={3} className="px-4 py-6 text-center text-muted">
@@ -230,6 +232,7 @@ export function AccountsTab() {
                 </td>
               </tr>
             )}
+            {accounts.isError && <LoadErrorRow colSpan={3} what="las cuentas" error={accounts.error} onRetry={() => void accounts.refetch()} />}
             {accounts.data?.map((row) => (
               <tr key={row.id} className={`border-t border-line ${row.isActive ? '' : 'text-muted'}`}>
                 <td className="px-4 py-3">

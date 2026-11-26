@@ -164,6 +164,8 @@
 - **Corrección:** usar el azul de marca `#1134c3` fijo en esa tarjeta (9.1:1); token `--input-line` (p. ej. `#8b92a8`, ≥ 3:1).
 
 ### M-16 · Pantallas que no avisan cuando falla la carga — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** Componente `components/LoadError` (aviso + «Reintentar») en Configuración (listas, Precios, Usuarios, Mecánicos, Cuentas, Copias), Caja (días y meses cerrados) y Facturas fijas. En Cuentas por pagar la lista ya avisaba. Verificado en el navegador apagando la API de una copia de prueba: aparece el aviso y «Reintentar» vuelve a cargar al encenderla.
 | Pantalla | Archivo | Qué se ve si falla |
 |---|---|---|
 | Configuración › listas (categorías, proveedores, marcas…) | `features/settings/CatalogTab.tsx:121-172` | «No hay resultados.» (engañoso) |

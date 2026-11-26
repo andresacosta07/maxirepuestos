@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { LoadError } from '../../components/LoadError';
 import { useQuery } from '@tanstack/react-query';
 import { ROUNDING_RULE_LABELS, calculatePrice, formatCop } from '@maxi/shared';
 import { InfoTip } from '../../components/InfoTip';
@@ -173,6 +174,7 @@ function RecentChanges() {
 export function PricingTab() {
   const rules = useRules();
   const general = rules.data?.general;
+  if (rules.isError) return <LoadError what="la configuración de precios" error={rules.error} onRetry={() => void rules.refetch()} />;
   return (
     <div className="space-y-6">
       {general ? <FormulaCard general={general} /> : <div className="skeleton h-48 w-full" />}

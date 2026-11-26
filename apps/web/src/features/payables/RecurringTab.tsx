@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { LoadErrorRow } from '../../components/LoadError';
 import { PAYABLE_KIND_LABELS, RECURRING_KINDS, formatCop, type RecurringKind } from '@maxi/shared';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
@@ -216,6 +217,7 @@ export function RecurringTab() {
             </tr>
           </thead>
           <tbody>
+            {bills.isError && <LoadErrorRow colSpan={5} what="las facturas fijas" error={bills.error} onRetry={() => void bills.refetch()} />}
             {bills.data?.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-muted">

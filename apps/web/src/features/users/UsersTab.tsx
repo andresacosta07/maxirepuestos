@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LoadErrorRow } from '../../components/LoadError';
 import { ROLE_LABELS } from '@maxi/shared';
 import { PlusIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
@@ -78,6 +79,7 @@ export function UsersTab() {
                 </td>
               </tr>
             )}
+            {users.isError && <LoadErrorRow colSpan={5} what="los usuarios" error={users.error} onRetry={() => void users.refetch()} />}
             {users.data?.map((user) => (
               <tr key={user.id} className={`border-t border-line ${user.isActive ? '' : 'text-muted'}`}>
                 <td className="px-4 py-3">

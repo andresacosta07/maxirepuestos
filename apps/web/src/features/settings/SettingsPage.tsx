@@ -65,6 +65,7 @@ export function SettingsPage() {
   const catalogs = useCatalogs();
   const rules = useRules();
   const loading = catalogs.isPending;
+  const failure = catalogs.isError ? { error: catalogs.error, retry: () => void catalogs.refetch() } : null;
 
   const categoryMargins = useMemo(() => new Map((rules.data?.categories ?? []).map((c) => [c.categoryId, c.marginPct])), [rules.data]);
   const supplierDiscounts = useMemo(() => new Map((rules.data?.suppliers ?? []).map((s) => [s.supplierId, s.discountPct])), [rules.data]);
@@ -137,6 +138,7 @@ export function SettingsPage() {
               intro="Las categorías agrupan los productos y definen el prefijo de su SKU (ej. AMO-000123). Cada una puede tener su propia utilidad; si no, usa la general."
               rows={categoryRows}
               loading={loading}
+              failure={failure}
               rowActions={(row) => (
                 <button type="button" className="btn btn-ghost !min-h-8 !px-3 text-sm" onClick={() => setRulesFor(row.id)}>
                   Posición y lado
@@ -165,6 +167,7 @@ export function SettingsPage() {
               intro="Cada proveedor tiene su descuento: se aplica al precio bruto de todos sus productos. Los productos sin proveedor no tienen descuento."
               rows={supplierRows}
               loading={loading}
+              failure={failure}
               onNew={() => setSupplierDialog({})}
               onEdit={(row) => setSupplierDialog({ supplier: catalogs.data?.suppliers.find((s) => s.id === row.id) })}
               editLabel="Editar"
@@ -191,6 +194,7 @@ export function SettingsPage() {
               intro="Las marcas de los repuestos. Aparecen como lista desplegable en el producto; si importas un Excel con una marca nueva, se crea sola."
               rows={brandRows}
               loading={loading}
+              failure={failure}
             />
           )}
 
@@ -203,6 +207,7 @@ export function SettingsPage() {
               intro="Dónde va la pieza en el vehículo (ej. Delantera, Trasera). Aparece como lista desplegable al crear o editar un producto."
               rows={positionRows}
               loading={loading}
+              failure={failure}
             />
           )}
 
@@ -215,6 +220,7 @@ export function SettingsPage() {
               intro="Qué lado del vehículo (ej. IZQ, DER, IZQ/DER). Aparece como lista desplegable al crear o editar un producto."
               rows={sideRows}
               loading={loading}
+              failure={failure}
             />
           )}
 
@@ -235,6 +241,7 @@ export function SettingsPage() {
               intro="Los códigos de ubicación en la bodega (ej. M8, PE4). Son solo una referencia para encontrar el producto: el stock no se reparte por ubicación."
               rows={locationRows}
               loading={loading}
+              failure={failure}
             />
           )}
         </section>

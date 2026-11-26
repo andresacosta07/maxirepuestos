@@ -1,4 +1,5 @@
 import { formatCop } from '@maxi/shared';
+import { LoadError } from '../../components/LoadError';
 import { dash, formatDateTime } from '../../lib/format';
 import { Difference } from './CashCount';
 import { formatDay } from './cashMath';
@@ -49,7 +50,9 @@ export function CashHistory({ overview, onOpenDay }: { overview: ConfiguredOverv
         <h3 id="closes-title" className="text-sm font-semibold uppercase tracking-wide text-muted">
           Días cerrados
         </h3>
-        {closes.isPending ? (
+        {closes.isError ? (
+          <LoadError what="los días cerrados" error={closes.error} onRetry={() => void closes.refetch()} />
+        ) : closes.isPending ? (
           <div className="skeleton h-32 w-full" />
         ) : closes.data?.length === 0 ? (
           <p className="rounded-xl bg-surface-2 px-4 py-4 text-center text-sm text-muted">Todavía no hay días cerrados.</p>

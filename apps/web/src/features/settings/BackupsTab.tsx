@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LoadErrorRow } from '../../components/LoadError';
 import { BACKUP_KIND_LABELS, RESTORE_CONFIRM_WORD, type BackupKind } from '@maxi/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -221,6 +222,7 @@ export function BackupsTab() {
                 </td>
               </tr>
             )}
+            {list.isError && <LoadErrorRow colSpan={4} what="las copias" error={list.error} onRetry={() => void list.refetch()} />}
             {data?.backups.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-muted">

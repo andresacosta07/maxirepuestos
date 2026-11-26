@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LoadError } from '../../components/LoadError';
 import { addDays, formatCop, ownerPayOf } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { PlusIcon } from '../../components/Icons';
@@ -436,6 +437,7 @@ export function MonthPanel({ overview }: { overview: ConfiguredOverview }) {
         <MonthBody key={`${query.data.month}-${query.data.status}`} view={query.data} accounts={overview.accounts} overviewToday={overview.today} />
       )}
 
+      {history.isError && <LoadError what="los meses cerrados" error={history.error} onRetry={() => void history.refetch()} />}
       {history.data && history.data.length > 0 && (
         <section className="space-y-2" aria-labelledby="month-history">
           <h3 id="month-history" className="text-sm font-semibold uppercase tracking-wide text-muted">

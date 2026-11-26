@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { LoadErrorRow } from '../../components/LoadError';
 import { PlusIcon, SearchIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
 import { formatInt } from '../../lib/format';
@@ -25,6 +26,8 @@ interface Props {
   intro: string;
   rows: CatalogRow[];
   loading: boolean;
+  /** La lista no se pudo cargar: se avisa en vez de mostrar «No hay resultados.» (M-16). */
+  failure?: { error: Error; retry: () => void } | null;
   /** Replace the generic dialogs (e.g. a supplier has more data than a name). */
   onNew?: () => void;
   onEdit?: (row: CatalogRow) => void;
@@ -36,7 +39,7 @@ interface Props {
 }
 
 /** One parametric list: search, create, rename, activate/deactivate (nothing is ever deleted, history is kept). */
-export function CatalogTab({ kind, title, noun, newTitle, intro, rows, loading, extra, onNew, onEdit, editLabel = 'Renombrar', rowActions }: Props) {
+export function CatalogTab({ kind, title, noun, newTitle, intro, rows, loading, failure, extra, onNew, onEdit, editLabel = 'Renombrar', rowActions }: Props) {
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(true);
   const [dialog, setDialog] = useState<{ item?: { id: string; name: string } } | null>(null);
@@ -163,7 +166,8 @@ export function CatalogTab({ kind, title, noun, newTitle, intro, rows, loading, 
                   </td>
                 </tr>
               ))}
-              {!loading && shown.length === 0 && (
+              {failure && <LoadErrorRow colSpan={4} what={`la lista de ${title.toLowerCase()}`} error={failure.error} onRetry={failure.retry} />}
+              {!loading && !failure && shown.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-4 py-8 text-center text-muted">
                     No hay resultados.
