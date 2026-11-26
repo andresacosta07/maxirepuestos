@@ -13,6 +13,8 @@ import {
   type MonthFigures,
   savedSaleProfit,
   totalProfit,
+  type MonthRow,
+  type MonthView,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
@@ -95,7 +97,7 @@ export class MonthService {
   ) {}
 
   /** La utilidad del mes, cómo se puede repartir y si ya se puede cerrar. */
-  async view(month: string) {
+  async view(month: string): Promise<MonthView> {
     const settings = await readSettings(this.prisma);
     const figures = await figuresOf(this.prisma, month);
     const utility = monthUtility(figures);
@@ -133,7 +135,7 @@ export class MonthService {
     };
   }
 
-  async list() {
+  async list(): Promise<MonthRow[]> {
     const rows = await this.prisma.monthClose.findMany({ where: { status: 'CLOSED' }, orderBy: { month: 'desc' }, take: 60 });
     return rows.map((r) => ({
       month: r.month,

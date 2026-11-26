@@ -6,11 +6,11 @@ import { useCashActions, type DayEntry } from './cashQueries';
 
 interface Props {
   entries: DayEntry[];
-  /** An open day lets the administrator void the movements typed by hand. */
+  /** Un día abierto deja al administrador anular los movimientos escritos a mano. */
   editable: boolean;
 }
 
-/** The day's movements: typed by hand (can be voided while the day is open) and made by closing. */
+/** Los movimientos del día: los escritos a mano (se anulan mientras el día está abierto), los pagos de facturas, los del cierre de mes y los del cierre. */
 export function CashEntries({ entries, editable }: Props) {
   const { voidEntry } = useCashActions();
   const toast = useToast();
@@ -29,10 +29,12 @@ export function CashEntries({ entries, editable }: Props) {
               <strong>{e.accountName}</strong>
               <span className="text-muted"> · {dash(e.note)}</span>
               {e.source === 'CLOSE' && <span className="ml-2 text-xs text-muted">(hecho al cerrar)</span>}
+              {e.source === 'MONTH' && <span className="ml-2 text-xs text-muted">(pago del cierre de mes)</span>}
+              {e.type === 'BILL_PAYMENT' && <span className="ml-2 text-xs text-muted">(se anula en Cuentas por pagar)</span>}
             </span>
             <span className="flex items-center gap-3">
               <span className={`tabular font-semibold ${e.amount < 0 ? 'text-danger' : 'text-ok'}`}>{formatCop(e.amount)}</span>
-              {editable && e.source === 'MANUAL' && (
+              {editable && e.source === 'MANUAL' && e.type !== 'BILL_PAYMENT' && (
                 <button type="button" className="btn btn-ghost !min-h-8 !px-2 text-xs text-danger" onClick={() => setVoiding(voiding === e.id ? null : e.id)}>
                   Anular
                 </button>

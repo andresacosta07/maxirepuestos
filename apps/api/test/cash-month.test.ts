@@ -39,10 +39,10 @@ describe('cierre de mes', () => {
     for (const name of ['Efectivo', 'Cuenta Juan', 'Mercado Libre']) id[name] = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name } })).id;
     await app.request('POST', '/sales-config/mechanics', { name: 'Carlos' });
 
-    // Sales made now, but dated 30 October so October has a profit to share.
-    const product = await createProduct(app, { costGross: 100000 }); // cost with VAT 119.000
+    // Ventas hechas ahora, pero con fecha del 30 de octubre, para que octubre tenga utilidad que repartir.
+    const product = await createProduct(app, { costGross: 100000 }); // costo con IVA 119.000
     await move(app, product.id, 'IN', 5);
-    const sell = (body: Record<string, unknown>) => app.request<{ id: string }>('POST', '/sales', body); // the administrator may price freely
+    const sell = (body: Record<string, unknown>) => app.request<{ id: string }>('POST', '/sales', body); // el administrador puede poner cualquier precio
     const a = await sell({
       lines: [{ type: 'PRODUCT', productId: product.id, quantity: 1, unitPrice: 2000000 }],
       channel: 'MERCADO_LIBRE',
@@ -114,11 +114,11 @@ describe('cierre de mes', () => {
 
   it('la utilidad suma lo que ganó cada repuesto, los repuestos de segunda y la mano de obra del taller, y resta comisiones y gastos (no las facturas de proveedor)', async () => {
     assert.equal((await closeDay(OCT.first)).status, 200);
-    // 30 October: an expense typed by hand, and the mechanic's pay (made by closing).
+    // 30 de octubre: un gasto escrito a mano y el pago al mecánico (lo hace el cierre).
     await app.request('POST', '/cash/entries', { type: 'EXPENSE', day: OCT.second, amount: 20000, note: 'bolsas y aseo' });
     assert.equal((await closeDay(OCT.second)).status, 200);
 
-    // 31 October: rent (an expense of the month) and a supplier invoice (paid with the cost of what was sold: NOT an expense).
+    // 31 de octubre: el arriendo (gasto del mes) y una factura de proveedor (se paga con el costo de lo vendido: NO es gasto).
     const rent = await app.request<{ id: string }>('POST', '/payables', { kind: 'RENT', description: 'arriendo octubre', amount: 150000 });
     const invoice = await app.request<{ id: string }>('POST', '/payables', {
       kind: 'SUPPLIER_INVOICE',
@@ -193,6 +193,7 @@ describe('cierre de mes', () => {
 
   it('cierra el mes: paga al vendedor y a los dueños desde las cuentas elegidas y el activo baja en lo pagado', async () => {
     const before = (await app.request<{ totalAsset: number }>('GET', '/cash')).body.totalAsset;
+    const outBefore = new Map((await dayView(TODAY)).accounts.map((a) => [a.name, a.manualOut]));
     const res = await app.request<MonthView>('POST', `/cash/months/${MONTH}/close`, {
       sellerPay: { accountId: acc('Efectivo'), amount: 600000 },
       owner: [
@@ -218,6 +219,11 @@ describe('cierre de mes', () => {
         ['SELLER_PAY', 'Efectivo', -600000],
       ].sort(),
     );
+    // El «esperado» que muestra la pantalla del cierre diario debe restar estos pagos, igual que el servidor al cerrar el día
+    // (antes solo contaba lo escrito a mano y ese día mostraba un descuadre que no existía).
+    const outAfter = new Map(today.accounts.map((a) => [a.name, a.manualOut]));
+    assert.equal((outAfter.get('Efectivo') ?? 0) - (outBefore.get('Efectivo') ?? 0), 600000 + 241000);
+    assert.equal((outAfter.get('Cuenta Juan') ?? 0) - (outBefore.get('Cuenta Juan') ?? 0), 400000);
     assert.equal((await app.request('POST', `/cash/months/${MONTH}/close`, { owner: [] })).status, 422, 'ya está cerrado');
 
     const list = await app.request<Array<{ month: string; ownerPay: number }>>('GET', '/cash/months');
@@ -233,12 +239,14 @@ describe('cierre de mes', () => {
     const entry = (await dayView(TODAY)).entries.find((e) => e.source === 'MONTH');
     assert.ok(entry);
     const all = await app.prisma.cashEntry.findMany({ where: { groupId: `MONTH:${MONTH}` } });
-    assert.equal((await app.request('POST', `/cash/entries/${all[0]?.id}/void`, { reason: 'intento' })).status, 422);
+    const blocked = await app.request<{ message: string }>('POST', `/cash/entries/${all[0]?.id}/void`, { reason: 'intento' });
+    assert.equal(blocked.status, 422);
+    assert.match(blocked.body.message, /reabre el mes/);
 
     assert.equal((await app.request('POST', `/cash/months/${MONTH}/reopen`, {})).status, 400, 'pide motivo');
     assert.equal((await app.vendedor.request('POST', `/cash/months/${MONTH}/reopen`, { reason: 'intento' })).status, 403);
     assert.equal((await app.request('POST', '/cash/months/2026-09/reopen', { reason: 'otro mes' })).status, 422);
-    // A day of a closed month cannot be reopened: the month is reopened first.
+    // Un día de un mes cerrado no se puede reabrir: primero se reabre el mes.
     const dayOfClosedMonth = await app.request<{ message: string }>('POST', `/cash/days/${OCT.third}/reopen`, { reason: 'corregir un gasto' });
     assert.equal(dayOfClosedMonth.status, 422);
     assert.match(JSON.stringify(dayOfClosedMonth.body), /reabre primero el cierre de ese mes/);

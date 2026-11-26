@@ -4,6 +4,12 @@ import type { Prisma } from '@prisma/client';
 import {
   addDays,
   bogotaDay,
+  type AccountKind,
+  type CashEntrySource,
+  type CashEntryType,
+  type CashOverview,
+  type CloseRow,
+  type DayView,
   closingEntries,
   daysBetween,
   expectedBalance,
@@ -107,9 +113,11 @@ export class CashService {
   // ---------- Consulta ----------
 
   /** El inicio de la pantalla: lo que dicen los libros ahora, el descuadre acumulado y qué días falta cerrar. */
-  async overview() {
+  async overview(): Promise<CashOverview> {
     const settings = await readSettings(this.prisma);
-    const accounts = await this.prisma.paymentAccount.findMany({ orderBy: { sortOrder: 'asc' }, select: { id: true, name: true, kind: true, isActive: true } });
+    const accounts = (
+      await this.prisma.paymentAccount.findMany({ orderBy: { sortOrder: 'asc' }, select: { id: true, name: true, kind: true, isActive: true } })
+    ).map((a) => ({ ...a, kind: a.kind as AccountKind }));
     if (!settings.openingDate) {
       return {
         configured: false as const,
@@ -145,11 +153,18 @@ export class CashService {
       nextDay,
       pendingDays: nextDay <= today() ? daysBetween(nextDay, today()).length : 0,
       today: today(),
-      recentDiscrepancies: recent.map((d) => ({ id: d.id, day: d.day, accountName: d.account.name, amount: d.amount, note: d.note, source: d.source })),
+      recentDiscrepancies: recent.map((d) => ({
+        id: d.id,
+        day: d.day,
+        accountName: d.account.name,
+        amount: d.amount,
+        note: d.note,
+        source: d.source as CashEntrySource,
+      })),
     };
   }
 
-  async closes() {
+  async closes(): Promise<CloseRow[]> {
     const rows = await this.prisma.cashDay.findMany({
       where: { status: 'CLOSED' },
       orderBy: { day: 'desc' },
@@ -167,7 +182,7 @@ export class CashService {
   }
 
   /** Todo lo que la pantalla de cierre necesita de un día (abierto: lo que dicen los libros; cerrado: la foto guardada). */
-  async dayView(day: string) {
+  async dayView(day: string): Promise<DayView> {
     const settings = await readSettings(this.prisma);
     const row = await this.prisma.cashDay.findUnique({
       where: { day },
@@ -200,7 +215,9 @@ export class CashService {
     const inBooks = settings.openingDate !== null && day >= settings.openingDate;
     const before = inBooks ? await balancesAtStartOf(this.prisma, settings.openingDate as string, day) : new Map<string, number>();
     const salesIn = inBooks ? await paymentsOfDay(this.prisma, day) : new Map<string, number>();
-    const manual = entries.filter((e) => e.source === 'MANUAL');
+    // Todo lo del día que no hizo el cierre (a mano, pagos de facturas y pagos del cierre de mes): lo mismo que suma closeDay.
+    // Con el día abierto los movimientos de un cierre anterior ya están anulados; solo se excluyen por si acaso.
+    const manual = entries.filter((e) => e.source !== 'CLOSE');
     const lines = new Map((row?.lines ?? []).map((l) => [l.accountId, l]));
 
     const rows = accounts
@@ -210,7 +227,7 @@ export class CashService {
         return {
           id: account.id,
           name: account.name,
-          kind: account.kind,
+          kind: account.kind as AccountKind,
           isActive: account.isActive,
           openingBalance: line?.openingBalance ?? before.get(account.id) ?? 0,
           salesIn: line?.salesIn ?? salesIn.get(account.id) ?? 0,
@@ -235,13 +252,13 @@ export class CashService {
       accounts: rows,
       entries: entries.map((e) => ({
         id: e.id,
-        type: e.type,
+        type: e.type as CashEntryType,
         accountId: e.accountId,
         accountName: e.account.name,
         amount: e.amount,
         note: e.note,
         groupId: e.groupId,
-        source: e.source,
+        source: e.source as CashEntrySource,
         createdBy: e.createdBy.name,
         createdAt: e.createdAt.toISOString(),
       })),
@@ -335,6 +352,7 @@ export class CashService {
         if (!entry) throw new NotFoundException('Movimiento no encontrado');
         if (entry.voidedAt) throw new UnprocessableEntityException('Ese movimiento ya estaba anulado');
         if (entry.type === 'BILL_PAYMENT') throw new UnprocessableEntityException('Un pago de factura se anula desde Cuentas por pagar');
+        if (entry.source === 'MONTH') throw new UnprocessableEntityException('Este pago lo hizo el cierre de mes: reabre el mes para corregirlo');
         if (entry.source !== 'MANUAL') throw new UnprocessableEntityException('Este movimiento lo hizo el cierre del día: reabre el día para corregirlo');
         await assertEditableDay(tx, await readSettings(tx), entry.day);
         await tx.cashEntry.updateMany({

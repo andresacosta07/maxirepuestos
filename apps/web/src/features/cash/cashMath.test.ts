@@ -27,6 +27,7 @@ const day = (over: Partial<DayView> = {}): DayView => ({
   accounts: [account('cash', 'CASH', { openingBalance: 3_934_000, salesIn: 273_000, manualOut: 8_000 }), account('nequi', 'DIGITAL', { salesIn: 500_000 })],
   entries: [],
   sales: { count: 2, total: 773_000, labor: 500_000, mechanic: 250_000, creditCount: 0, creditPending: 0 },
+  marketplaceFees: 0,
   mechanics: [{ mechanicId: 'm1', name: 'Carlos', amount: 250_000, salesCount: 1 }],
   refunds: [],
   receivable: { count: 0, balance: 0 },
