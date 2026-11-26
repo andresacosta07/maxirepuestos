@@ -9,6 +9,7 @@ import { ToastProvider } from './components/Toast';
 import { LoadingScreen, LoginScreen, OfflineScreen, SetupScreen } from './features/auth/AuthScreens';
 import { ApiError } from './lib/api';
 import { AuthProvider, useAuth } from './lib/auth';
+import { listenForNewVersion } from './lib/newVersion';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el elemento #root');
@@ -35,6 +36,9 @@ function AuthGate() {
   if (state.status === 'anonymous') return state.needsSetup ? <SetupScreen /> : <LoginScreen notice={state.notice} />;
   return <App />;
 }
+
+// Si la app se actualizó mientras la página estaba abierta, recarga para tomar la versión nueva (lib/newVersion.ts).
+listenForNewVersion();
 
 createRoot(root).render(
   <StrictMode>

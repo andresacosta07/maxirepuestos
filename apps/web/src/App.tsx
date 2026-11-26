@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { HelpIcon, MenuIcon } from './components/Icons';
 import { MobileMenu } from './components/MobileMenu';
+import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { AccountActions, ApiStatus, Logo, NavLinks, Sidebar, type ApiState } from './components/Sidebar';
 import { Tour } from './components/Tour';
 import { PAYABLES_TOUR } from './features/payables/tourSteps';
@@ -9,19 +10,20 @@ import { HISTORY_TOUR, INVENTORY_TOUR, ORDERS_TOUR, SETTINGS_TOUR } from './feat
 import { usePayableAlerts } from './features/payables/payablesQueries';
 import { SALES_TOUR } from './features/sales/tourSteps';
 import { useUser } from './lib/auth';
+import { lazyPage } from './lib/newVersion';
 import { useSuggestions } from './lib/queries';
 import { routeHref, useRoute, type Route } from './lib/route';
 import type { TourStep } from './components/Tour';
 
 // Each screen is loaded when it is opened: the first load downloads far less (a salesperson never downloads the administrator's screens).
-const CashPage = lazy(() => import('./features/cash/CashPage').then((m) => ({ default: m.CashPage })));
-const PayablesPage = lazy(() => import('./features/payables/PayablesPage').then((m) => ({ default: m.PayablesPage })));
-const InventoryPage = lazy(() => import('./features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
-const HistoryPage = lazy(() => import('./features/history/HistoryPage').then((m) => ({ default: m.HistoryPage })));
-const OrdersPage = lazy(() => import('./features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
-const SalesPage = lazy(() => import('./features/sales/SalesPage').then((m) => ({ default: m.SalesPage })));
-const FiscalBookPage = lazy(() => import('./features/fiscal/FiscalBookPage').then((m) => ({ default: m.FiscalBookPage })));
-const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const CashPage = lazyPage(() => import('./features/cash/CashPage').then((m) => ({ default: m.CashPage })));
+const PayablesPage = lazyPage(() => import('./features/payables/PayablesPage').then((m) => ({ default: m.PayablesPage })));
+const InventoryPage = lazyPage(() => import('./features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const HistoryPage = lazyPage(() => import('./features/history/HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const OrdersPage = lazyPage(() => import('./features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const SalesPage = lazyPage(() => import('./features/sales/SalesPage').then((m) => ({ default: m.SalesPage })));
+const FiscalBookPage = lazyPage(() => import('./features/fiscal/FiscalBookPage').then((m) => ({ default: m.FiscalBookPage })));
+const SettingsPage = lazyPage(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 /** Each screen has its own guide, offered automatically the first time it is opened . */
 const SCREENS: Partial<Record<Route, { tourKey: string; steps: readonly TourStep[] }>> = {
@@ -147,25 +149,27 @@ export function App() {
       {/* Bottom space: the floating guide button, plus a bottom bar when there is one (--bottom-bar), never cover the end of the page. */}
       <main id="contenido" className="min-w-0 flex-1 px-4 pb-[calc(6rem+var(--bottom-bar,0px))] pt-6 sm:px-8 md:pt-8">
         <div className="mx-auto max-w-6xl">
-          <Suspense fallback={<div className="skeleton h-72 w-full" aria-label="Cargando la pantalla" />}>
-            {route === 'ventas' ? (
-              <SalesPage />
-            ) : route === 'caja' ? (
-              <CashPage />
-            ) : route === 'pagos' ? (
-              <PayablesPage />
-            ) : route === 'libro' ? (
-              <FiscalBookPage />
-            ) : route === 'pedidos' ? (
-              <OrdersPage />
-            ) : route === 'historial' ? (
-              <HistoryPage />
-            ) : route === 'configuracion' ? (
-              <SettingsPage />
-            ) : (
-              <InventoryPage />
-            )}
-          </Suspense>
+          <ScreenErrorBoundary key={route}>
+            <Suspense fallback={<div className="skeleton h-72 w-full" aria-label="Cargando la pantalla" />}>
+              {route === 'ventas' ? (
+                <SalesPage />
+              ) : route === 'caja' ? (
+                <CashPage />
+              ) : route === 'pagos' ? (
+                <PayablesPage />
+              ) : route === 'libro' ? (
+                <FiscalBookPage />
+              ) : route === 'pedidos' ? (
+                <OrdersPage />
+              ) : route === 'historial' ? (
+                <HistoryPage />
+              ) : route === 'configuracion' ? (
+                <SettingsPage />
+              ) : (
+                <InventoryPage />
+              )}
+            </Suspense>
+          </ScreenErrorBoundary>
         </div>
       </main>
 

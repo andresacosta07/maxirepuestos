@@ -202,6 +202,8 @@
 - **Corrección:** no montar grupos recogidos, fila con `memo`, `push` en vez de copiar; paginar o virtualizar por encima de ~300 filas.
 
 ### M-21 · «Pedidos realizados» muestra máximo 50 sin paginación ni aviso — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** «Pedidos realizados» paginado de a 25 con el componente común `components/Pager` (también lo usa Historial). Verificado en el navegador.
 - **Dónde:** `apps/web/src/lib/queries.ts` (`useOrders`, `pageSize=50`) y `features/orders/OrdersTab.tsx`.
 - **Riesgo:** al ver todos los pedidos, los más viejos desaparecen sin aviso.
 - **Corrección:** paginar como «Ventas realizadas».
@@ -246,6 +248,14 @@
 | B-32 | Versiones mayores atrasadas (informativo, sin presión): NestJS 11→12, Prisma 6→7 (riesgo ya aceptado), React 18→19, Vite 6→8, Vitest 2→5 | `npm outdated` | VERIFICADO | Planificar por separado; no «actualizar todo» |
 
 ---
+
+## Encontrado y corregido durante las correcciones (2026-11-26)
+
+| Hallazgo | Corrección |
+|---|---|
+| Al abrir un selector con buscador el foco nunca pasaba al buscador (se intentaba antes de dibujar el panel) | `components/Select.tsx` pone el foco cuando el panel ya está dibujado (con M-17) |
+| Tras actualizar la app con la página abierta, una pantalla aún no visitada no cargaba («Failed to fetch dynamically imported module») | `lib/newVersion.ts`: recarga la página una vez (máximo cada 30 s) con el aviso de Vite y en cada pantalla (`lazyPage`); con prueba |
+| Cualquier error al dibujar una pantalla dejaba toda la app en blanco | `components/ScreenErrorBoundary`: aviso con «Recargar la página» y el menú sigue funcionando |
 
 ## Comprobado y correcto
 
