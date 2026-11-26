@@ -26,7 +26,8 @@
 
 ## 3. Siguientes fases del proyecto
 
-- [ ] Cargar el Excel real del inventario. Antes: exportar el inventario actual, crear los proveedores (la importación ya no los crea) y limpiar la base de pruebas.
+- [x] Base limpia para producción (2026-11-26, `scripts/reset-for-production.mjs`; copia previa `backups/maxirepuestos-2026-11-26T20-15-05-915.db`). Se conservaron usuarios, listas, mecánico, cuentas y configuración de precios y caja.
+- [ ] 30 de noviembre: cargar el Excel real del inventario (los proveedores deben existir antes; la importación no los crea), crear las facturas fijas (arriendo, energía, agua) y escribir los saldos iniciales de cada cuenta con fecha de inicio 1 de diciembre.
 
 ## 4. Al final (cuando estén el inventario real y los pendientes de la auditoría)
 
