@@ -169,7 +169,7 @@ function Panel({ trigger, options, selected, multiple, searchable, listId, foote
             >
               {multiple ? (
                 <span
-                  className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${isSelected ? 'border-primary bg-primary text-white' : 'border-line'}`}
+                  className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${isSelected ? 'border-primary bg-primary text-white' : 'border-input-line'}`}
                 >
                   {isSelected && <CheckIcon size={12} />}
                 </span>

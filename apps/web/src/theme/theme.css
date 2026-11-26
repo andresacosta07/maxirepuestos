@@ -16,6 +16,8 @@
   --surface: #ffffff;
   --surface-2: #eef0f7;
   --line: #dfe3ee;
+  /* Borde de los campos: contraste >= 3:1 (WCAG 1.4.11) para ver dónde se escribe; los demás bordes siguen suaves (M-15). */
+  --input-line: #80879c;
   --text: #161a2c;
   --muted: #565d75;
   --primary: #e11d2c;
@@ -42,6 +44,7 @@
   --surface: #171a24;
   --surface-2: #1f2330;
   --line: #2b3042;
+  --input-line: #666e86;
   --text: #e6e8f0;
   --muted: #9aa1b8;
   --primary: #e11d2c;
@@ -67,6 +70,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
+  --color-input-line: var(--input-line);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
@@ -283,7 +287,7 @@ h3 {
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.65rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--color-input-line);
   background: var(--color-surface);
   color: var(--color-text);
   transition:
