@@ -1,16 +1,16 @@
 # Pendientes — MAXIREPUESTOS
 
-**Actualizado:** 2026-11-25. Cada código (A-1, M-5, B-2…) es un hallazgo de [AUDITORIA.md](AUDITORIA.md), donde están la evidencia, el riesgo y la corrección propuesta. Al corregir uno: marcarlo allí como corregido y quitarlo de aquí.
+**Actualizado:** 2026-11-26. Cada código (A-1, M-5, B-2…) es un hallazgo de [AUDITORIA.md](AUDITORIA.md), donde están la evidencia, el riesgo y la corrección propuesta. Al corregir uno: marcarlo allí como corregido y quitarlo de aquí.
 
 ## Lo que ya está hecho
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
 - **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
-- Git con un cambio por corrección. Lint, formato, tipos y **476 pruebas** pasan.
+- Git con un cambio por corrección. Lint, formato, tipos y **518 pruebas** pasan (163 shared, 307 API, 48 web).
 
 ## 1. Antes de usar la app en el taller
 
-- [ ] Abrir `scripts\start.bat` una vez: compila y aplica la migración `20261204000000_progressive_lock` (copia previa: `backups\maxirepuestos-2026-11-25T21-08-14-618.db`). Entrar, vender una prueba y revisar que exista `logs\app-AAAA-MM-DD.log`.
+- [ ] Abrir `scripts\start.bat` una vez: compila y aplica las migraciones `20261204000000_progressive_lock` y `20261205000000_cash_entry_immutable_all_columns` (copia previa: `backups\maxirepuestos-2026-11-25T21-08-14-618.db`). Entrar, vender una prueba y revisar que exista `logs\app-AAAA-MM-DD.log`.
 - [x] Acceso remoto con Tailscale y firewall solo en redes privadas (2026-11-25; ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) §5).
 - [ ] Guardar una copia del `.env` aparte y en privado (USB o nube personal): sin él los PIN no funcionan en otro PC.
 
@@ -20,7 +20,9 @@
 
 ### Mantenimiento
 - [ ] Traducir al español los comentarios viejos que siguen en inglés (decisión del usuario 2026-11-26: en una pasada aparte, al final).
-- [ ] B-19 a B-32: duplicaciones pequeñas, accesibilidad menor, documentación desactualizada, código sin uso (8 exportaciones de `packages/shared`).
+- [ ] B-19, B-20, B-22: duplicaciones pequeñas y servicios grandes (ordenar código; no cambia lo que hace la app).
+- [ ] B-26: accesibilidad menor (menú «Más acciones» con flechas, foco en la guía, avisos de error, título de la pestaña).
+- B-29 y B-32 son informativos (cobertura y versiones mayores): se planean aparte.
 
 ## 3. Siguientes fases del proyecto
 
