@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
-import { OPEN_ORDER_STATUSES, shortfall, stockStatus } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, shortfall, stockStatus, type MovementEntry, type MovementType, type Product } from '@maxi/shared';
 
-/** Columns read for product screens. Responses are built from these with an explicit whitelist. */
+/** Columnas que leen las pantallas de producto. Las respuestas se arman de aquí con una lista blanca explícita. */
 export const PRODUCT_SELECT = {
   id: true,
   sku: true,
@@ -33,7 +33,7 @@ export const PRODUCT_SELECT = {
   position: { select: { id: true, name: true } },
   side: { select: { id: true, name: true } },
   locations: { select: { isPrimary: true, location: { select: { id: true, code: true } } } },
-  // Open purchase orders (goods not fully arrived): the product shows as "order placed".
+  // Pedidos abiertos (mercancía que no ha llegado completa): el producto se muestra como «Pedido realizado».
   orderLines: {
     where: { order: { status: { in: [...OPEN_ORDER_STATUSES] } } },
     select: { quantityOrdered: true, quantityReceived: true, isClosed: true, order: { select: { id: true, number: true } } },
@@ -42,16 +42,17 @@ export const PRODUCT_SELECT = {
 
 export type ProductRow = Prisma.ProductGetPayload<{ select: typeof PRODUCT_SELECT }>;
 
-/** Units still to arrive from open orders, and which orders they belong to. */
+/** Unidades que faltan por llegar de pedidos abiertos, y de qué pedidos son. */
 export function pendingOrders(row: ProductRow) {
   const orders = row.orderLines
-    // A line the supplier will not complete has nothing pending any more.
+    // Una línea que el proveedor no completará ya no tiene nada pendiente.
     .map((l) => ({ orderId: l.order.id, number: l.order.number, pending: l.isClosed ? 0 : l.quantityOrdered - l.quantityReceived }))
     .filter((o) => o.pending > 0);
   return { onOrder: orders.reduce((sum, o) => sum + o.pending, 0), orders };
 }
 
-export function serializeProduct(row: ProductRow) {
+/** El producto para el ADMINISTRADOR (con costos). El tipo `Product` de packages/shared es el mismo que usa la web. */
+export function serializeProduct(row: ProductRow): Product {
   const { onOrder, orders } = pendingOrders(row);
   return {
     id: row.id,
@@ -71,7 +72,7 @@ export function serializeProduct(row: ProductRow) {
     salePrice: row.salePrice,
     profitAmount: row.profitAmount,
     profitPct: row.profitPct,
-    // The product's OWN margin; null = it follows its category's margin or the general one.
+    // La utilidad PROPIA del producto; null = sigue la de su categoría o la general.
     ownMarginPct: row.marginPct,
     stockOnHand: row.stockOnHand,
     stockMin: row.stockMin,
@@ -79,7 +80,7 @@ export function serializeProduct(row: ProductRow) {
     stockStatus: stockStatus(row.stockOnHand, row.stockMin, row.targetStock),
     shortfall: shortfall(row.stockOnHand, row.targetStock),
     lowStock: row.stockOnHand <= 0 || row.stockOnHand < row.stockMin,
-    // Units still to arrive from open purchase orders (0 = no order placed).
+    // Unidades que faltan por llegar de pedidos abiertos (0 = sin pedido).
     onOrder,
     openOrders: orders.map((o) => ({ id: o.orderId, number: o.number, pending: o.pending })),
     isActive: row.isActive,
@@ -103,7 +104,7 @@ export function serializeMovement(row: {
   createdAt: Date;
   product?: { sku: string; manufacturerRef: string; brand: { name: string }; position?: { name: string } | null; side?: { name: string } | null };
   user: { name: string };
-}) {
+}): MovementEntry {
   return {
     id: row.id,
     productId: row.productId,
@@ -112,7 +113,7 @@ export function serializeMovement(row: {
     ref: row.product?.manufacturerRef ?? null,
     position: row.product?.position?.name ?? null,
     side: row.product?.side?.name ?? null,
-    type: row.type,
+    type: row.type as MovementType,
     quantity: row.quantity,
     signedDelta: row.signedDelta,
     stockBefore: row.stockBefore,

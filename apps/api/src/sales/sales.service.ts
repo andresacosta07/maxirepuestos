@@ -12,13 +12,16 @@ import {
   saleStatusFor,
   saleTotals,
   searchTerms,
+  savedSaleProfit,
   splitLabor,
   type PriceCheckInput,
+  type SaleChannel,
   type SaleCreateInput,
   type SaleListQuery,
   type SalePaymentCreateInput,
+  type SaleProfitResponse,
+  type SaleStatus,
   type SaleVoidInput,
-  savedSaleProfit,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { currentUser } from '../auth/request-context';
@@ -199,7 +202,7 @@ export class SalesService {
    * mitad de la mano de obra del taller, menos lo que se quedó el marketplace. Lee el costo guardado en cada línea, por eso nunca
    * está en las respuestas del vendedor.
    */
-  async profit(id: string) {
+  async profit(id: string): Promise<SaleProfitResponse> {
     const sale = await this.prisma.sale.findUnique({
       where: { id },
       select: {
@@ -213,7 +216,7 @@ export class SalesService {
     });
     if (!sale) throw new NotFoundException('Venta no encontrada');
     // La fórmula vive en packages/shared (savedSaleProfit), la misma del cierre de mes y de la estimación del vendedor.
-    return { status: sale.status, channel: sale.channel, ...savedSaleProfit(sale) };
+    return { status: sale.status as SaleStatus, channel: sale.channel as SaleChannel, ...savedSaleProfit(sale) };
   }
 
   async read(id: string) {

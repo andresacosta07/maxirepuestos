@@ -1,31 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import type { Named, Page } from '../../lib/types';
+import type { Named, SellerProduct, SellerProductDetail } from '@maxi/shared';
+import type { Page } from '../../lib/types';
 
-/** What the salesperson may see of a product: no cost, discount, VAT, profit or supplier (the supplier is only in the detail). */
-export interface SellerProduct {
-  id: string;
-  sku: string;
-  barcode: string | null;
-  category: Named;
-  brand: Named;
-  manufacturerRef: string;
-  applicationText: string;
-  position: Named | null;
-  side: Named | null;
-  locations: Array<{ id: string; code: string; isPrimary: boolean }>;
-  salePrice: number;
-  stockOnHand: number;
-  inStock: boolean;
-  /** Only SOLD_OUT / LOW / OK: the minimum and target numbers are never sent to the salesperson. */
-  stockStatus: 'SOLD_OUT' | 'LOW' | 'OK';
-  /** Units still to arrive from a purchase order already placed. */
-  onOrder: number;
-}
-
-export interface SellerProductDetail extends SellerProduct {
-  supplier: Named | null;
-}
+export type { SellerProduct, SellerProductDetail } from '@maxi/shared';
 
 export interface SellerFilterLists {
   categories: Named[];

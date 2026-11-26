@@ -1,60 +1,17 @@
-import type { MarginSource, MovementType, OrderStatus, PriceSource, RoundingRule, StockStatus } from '@maxi/shared';
+import type { MarginSource, Movement, Named, OpenOrderRef, OrderStatus, PriceSource, Product, RoundingRule, StockStatus } from '@maxi/shared';
 
-export interface Named {
-  id: string;
-  name: string;
-}
+// Las respuestas que arma un serializador de la API tienen su tipo en packages/shared (M-14 de AUDITORIA.md): la API declara
+// que devuelve ese tipo y la web lo usa, así un campo renombrado o quitado hace fallar `tsc` en vez de la pantalla.
+export type { Movement, MovementEntry, Named, OpenOrderRef, Product } from '@maxi/shared';
 
-/** A supplier with its contact data (older ones may still lack them). */
+/** Un proveedor con sus datos de contacto (los antiguos pueden no tenerlos). */
 export interface Supplier extends Named {
   email: string | null;
   phone: string | null;
   contactName: string | null;
 }
 
-export interface OpenOrderRef {
-  id: string;
-  number: number;
-  pending: number;
-}
-
-export interface Product {
-  id: string;
-  sku: string;
-  barcode: string | null;
-  category: Named & { skuPrefix: string; requiresPosition: boolean; requiresSide: boolean };
-  brand: Named;
-  supplier: Named | null;
-  manufacturerRef: string;
-  applicationText: string;
-  position: Named | null;
-  side: Named | null;
-  locations: Array<{ id: string; code: string; isPrimary: boolean }>;
-  costGross: number | null;
-  costNet: number | null;
-  costWithIva: number | null;
-  salePrice: number;
-  profitAmount: number | null;
-  profitPct: number | null;
-  /** The product's OWN margin; null = it follows its category's margin or the general one. */
-  ownMarginPct: number | null;
-  stockOnHand: number;
-  stockMin: number;
-  targetStock: number;
-  stockStatus: StockStatus;
-  shortfall: number;
-  lowStock: boolean;
-  /** Units still to arrive from open purchase orders (0 = no order placed). */
-  onOrder: number;
-  openOrders: OpenOrderRef[];
-  isActive: boolean;
-  /** Its sales go to the libro fiscal. */
-  fiscalBook: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** The values that apply to a product (null `values` = it cannot be priced yet; see `error`). */
+/** Los valores que aplican a un producto (`values` null = todavía no se le puede calcular precio; ver `error`). */
 export interface ResolvedValues {
   discountPct: number;
   ivaPct: number;
@@ -74,28 +31,6 @@ export interface Page<T> {
   pageSize: number;
 }
 
-export interface Movement {
-  id: string;
-  type: MovementType;
-  quantity: number;
-  signedDelta: number;
-  stockBefore: number;
-  stockAfter: number;
-  reason: string;
-  user: string;
-  createdAt: string;
-}
-
-/** A movement in the global history also says which product it belongs to. */
-export interface MovementEntry extends Movement {
-  productId: string;
-  sku: string | null;
-  brand: string | null;
-  ref: string | null;
-  position: string | null;
-  side: string | null;
-}
-
 export interface PriceHistoryEntry {
   id: string;
   source: PriceSource;
@@ -107,7 +42,7 @@ export interface PriceHistoryEntry {
   createdAt: string;
 }
 
-// ---------- Pricing settings ----------
+// ---------- Configuración de precios ----------
 
 export interface GeneralSettings {
   ivaPct: number;
@@ -115,14 +50,14 @@ export interface GeneralSettings {
   marginPct: number;
 }
 
-/** The whole configuration: general values, supplier discounts and category margins. */
+/** Toda la configuración: valores generales, descuentos por proveedor y utilidades por categoría. */
 export interface RulesResponse {
   general: GeneralSettings | null;
   suppliers: Array<{ supplierId: string; name: string; discountPct: number }>;
   categories: Array<{ categoryId: string; name: string; marginPct: number }>;
 }
 
-/** What identifies a product in a list of changes (the SKU alone says little). */
+/** Lo que identifica a un producto en una lista de cambios (el SKU solo dice poco). */
 export interface ProductLabel {
   sku: string;
   brand: string;
@@ -154,12 +89,12 @@ export interface RuleApplyResult {
   skippedCount: number;
 }
 
-/** The answer to registering a movement: tells which purchase orders an entry was assigned to. */
+/** La respuesta al registrar un movimiento: dice a qué pedidos se asignó una entrada. */
 export interface MovementResult extends Movement {
   receivedAgainst: Array<{ orderNumber: number; quantity: number; status: OrderStatus }>;
 }
 
-/** The parametric lists, each item with how many products use it. */
+/** Las listas paramétricas, cada elemento con cuántos productos lo usan. */
 export interface Catalogs {
   categories: Array<Named & { skuPrefix: string; requiresPosition: boolean; requiresSide: boolean; isActive: boolean; productCount: number }>;
   brands: Array<Named & { isActive: boolean; productCount: number }>;
@@ -183,7 +118,7 @@ export interface ImportPreview {
   newBrands: string[];
   newLocations: string[];
   ignoredColumns: string[];
-  /** True when the file was the owner's workbook (one sheet per category) read as it is. */
+  /** true cuando el archivo era el libro del dueño (una hoja por categoría) leído tal cual. */
   legacy: boolean;
   sheets: string[];
   skippedBlankRows: number;
@@ -203,7 +138,7 @@ export interface ImportResult {
   stopped: { rowNumber: number; reason: string } | null;
 }
 
-// ---------- Purchasing ----------
+// ---------- Pedidos ----------
 
 export interface Suggestion {
   productId: string;
@@ -261,7 +196,7 @@ export interface OrderLine {
   quantityOrdered: number;
   quantityReceived: number;
   pending: number;
-  /** The supplier will not send the rest. */
+  /** El proveedor no enviará el resto. */
   isClosed: boolean;
   unitCost: number | null;
   stockOnHand: number;

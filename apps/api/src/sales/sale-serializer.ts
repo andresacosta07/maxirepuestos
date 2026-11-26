@@ -1,9 +1,9 @@
 import type { Prisma } from '@prisma/client';
-import { formatSaleCode, type SaleChannel, type SaleLineType, type SaleStatus } from '@maxi/shared';
+import { formatSaleCode, type SaleChannel, type SaleDetail, type SaleLineType, type SaleStatus, type SaleSummary } from '@maxi/shared';
 
 /**
- * What a sale shows to the people who can read it (administrator and salesperson).
- * The cost and list price saved on each line (unitCost / listPrice) are NEVER selected here.
+ * Lo que muestra una venta a quienes pueden leerla (administrador y vendedor).
+ * El costo y el precio de lista guardados en cada línea (unitCost / listPrice) NUNCA se seleccionan aquí.
  */
 export const SALE_SELECT = {
   id: true,
@@ -35,7 +35,7 @@ export const SALE_SELECT = {
   },
 } satisfies Prisma.SaleSelect;
 
-/** The columns of the history list (no lines or payments: the detail loads them). */
+/** Las columnas de la lista del historial (sin líneas ni pagos: los trae el detalle). */
 export const SALE_LIST_SELECT = {
   id: true,
   number: true,
@@ -56,7 +56,7 @@ export const SALE_LIST_SELECT = {
 
 type SaleListRow = Prisma.SaleGetPayload<{ select: typeof SALE_LIST_SELECT }>;
 
-export function serializeSaleSummary(row: SaleListRow) {
+export function serializeSaleSummary(row: SaleListRow): SaleSummary {
   return {
     id: row.id,
     code: formatSaleCode(row.number),
@@ -79,7 +79,7 @@ export function serializeSaleSummary(row: SaleListRow) {
 
 type SaleRow = Prisma.SaleGetPayload<{ select: typeof SALE_SELECT }>;
 
-export function serializeSale(row: SaleRow) {
+export function serializeSale(row: SaleRow): SaleDetail {
   return {
     id: row.id,
     number: row.number,
@@ -95,7 +95,7 @@ export function serializeSale(row: SaleRow) {
     notes: row.notes,
     total: row.total,
     laborTotal: row.laborTotal,
-    /** The mechanic's half of the labor (the salesperson may see it). */
+    /** La mitad de la mano de obra del mecánico (el vendedor puede verla). */
     mechanicTotal: row.mechanicTotal,
     shopLaborTotal: row.laborTotal - row.mechanicTotal,
     paidTotal: row.paidTotal,

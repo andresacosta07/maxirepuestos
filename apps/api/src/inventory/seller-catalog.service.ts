@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { OPEN_ORDER_STATUSES, stockStatus, type SellerProductQuery } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, stockStatus, type SellerProduct, type SellerProductDetail, type SellerProductQuery } from '@maxi/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildProductWhere, productRefs } from './product-helpers';
 
 /**
- * Columns a salesperson may read. NEVER add cost, discount, VAT, profit or margin here: the salesperson's
- * responses are built only from this list. The minimum/target stock are read ONLY to compute the status.
+ * Columnas que puede leer un vendedor. NUNCA agregar aquí costo, descuento, IVA, utilidad ni margen: las respuestas del
+ * vendedor se arman solo con esta lista. El stock mínimo y el objetivo se leen SOLO para calcular el estado.
  */
 const SELLER_SELECT = {
   id: true,
@@ -31,16 +31,16 @@ const SELLER_SELECT = {
 
 type SellerRow = Prisma.ProductGetPayload<{ select: typeof SELLER_SELECT }>;
 
-/** Units still to arrive from open purchase orders. */
+/** Unidades que faltan por llegar de pedidos abiertos. */
 const unitsOnOrder = (row: SellerRow): number =>
   row.orderLines.reduce((sum, l) => sum + (l.isClosed ? 0 : Math.max(0, l.quantityOrdered - l.quantityReceived)), 0);
 
 /**
- * Explicit whitelist of what the salesperson sees in the list (no supplier: it only shows in the detail).
- * The status is only AGOTADO / STOCK BAJO / DISPONIBLE, so the salesperson can warn the administrator;
- * the minimum and target numbers themselves are never sent.
+ * Lista blanca explícita de lo que el vendedor ve en la lista (sin proveedor: solo aparece en el detalle). El tipo
+ * `SellerProduct` de packages/shared es el mismo que usa la web. El estado es solo AGOTADO / STOCK BAJO / DISPONIBLE, para que
+ * el vendedor avise al administrador; los números de mínimo y objetivo nunca se envían.
  */
-function serializeSellerProduct(row: SellerRow) {
+function serializeSellerProduct(row: SellerRow): SellerProduct {
   const status = stockStatus(row.stockOnHand, row.stockMin, row.targetStock);
   return {
     id: row.id,
@@ -56,7 +56,7 @@ function serializeSellerProduct(row: SellerRow) {
     salePrice: row.salePrice,
     stockOnHand: row.stockOnHand,
     inStock: row.stockOnHand > 0,
-    stockStatus: status === 'SHORT' ? ('OK' as const) : status,
+    stockStatus: status === 'SHORT' ? 'OK' : status,
     onOrder: unitsOnOrder(row),
   };
 }
@@ -84,8 +84,8 @@ export class SellerCatalogService {
     return { items: rows.map(serializeSellerProduct), total, page: query.page, pageSize: query.pageSize };
   }
 
-  /** The detail adds the supplier's NAME (nothing about prices or discounts). */
-  async detail(id: string) {
+  /** El detalle agrega el NOMBRE del proveedor (nada de precios ni descuentos). */
+  async detail(id: string): Promise<SellerProductDetail> {
     const row = await this.prisma.product.findFirst({
       where: { id, isActive: true },
       select: { ...SELLER_SELECT, supplier: { select: { id: true, name: true } } },
@@ -94,7 +94,7 @@ export class SellerCatalogService {
     return { ...serializeSellerProduct(row), supplier: row.supplier };
   }
 
-  /** Lists for the filters. */
+  /** Listas para los filtros. */
   async filters() {
     const [categories, brands, positions, sides] = await Promise.all([
       this.prisma.category.findMany(activeNamed),
@@ -105,7 +105,7 @@ export class SellerCatalogService {
     return { categories, brands, positions, sides };
   }
 
-  /** Same filter engine as the inventory (parameterized), limited to what the salesperson may filter by. */
+  /** El mismo motor de filtros del inventario (parametrizado), limitado a lo que el vendedor puede filtrar. */
   private where(query: SellerProductQuery): Prisma.ProductWhereInput {
     const base = buildProductWhere(
       {

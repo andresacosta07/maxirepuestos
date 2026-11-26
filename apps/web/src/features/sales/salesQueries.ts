@@ -1,9 +1,11 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccountKind, SaleChannel, SaleLineType, SaleStatus } from '@maxi/shared';
+import type { AccountKind, SaleDetail, SaleProfitResponse, SaleStatus, SaleSummary } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 import type { Page } from '../../lib/types';
 import type { DraftLine } from './saleDraft';
+
+export type { SaleDetail, SaleSummary } from '@maxi/shared';
 
 export interface SaleOptions {
   mechanics: Array<{ id: string; name: string; isDefault: boolean }>;
@@ -11,27 +13,8 @@ export interface SaleOptions {
   mechanicShare: number;
 }
 
-/** A saved sale as the API returns it (never with costs). */
-export interface SaleResult {
-  id: string;
-  code: string;
-  createdAt: string;
-  status: SaleStatus;
-  total: number;
-  paidTotal: number;
-  channel: SaleChannel;
-  /** What the marketplace kept (0 in the shop). */
-  commission: number;
-  balance: number;
-  laborTotal: number;
-  mechanicTotal: number;
-  shopLaborTotal: number;
-  mechanic: { id: string; name: string } | null;
-  customerName: string | null;
-  customerPhone: string | null;
-  vehiclePlate: string | null;
-  vehicleModel: string | null;
-}
+/** La venta recién guardada, como la devuelve la API (nunca con costos): es la misma venta completa del detalle. */
+export type SaleResult = SaleDetail;
 
 export interface PriceCheck {
   listPrice: number;
@@ -52,8 +35,8 @@ export function useCreateSale() {
 }
 
 /**
- * Profit of the PRODUCT lines whose price was changed (asked to the server, which knows the cost).
- * The salesperson sees the profit while editing a price; the lines still at their list price are not asked.
+ * Utilidad de las líneas PRODUCT a las que se les cambió el precio (se pregunta al servidor, que conoce el costo).
+ * El vendedor ve la utilidad mientras edita un precio; las líneas que siguen con su precio de lista no se preguntan.
  */
 export function usePriceChecks(lines: readonly DraftLine[], includeUnedited = false): Map<string, PriceCheck | undefined> {
   const edited = lines.filter((l) => l.type === 'PRODUCT' && l.productId && l.listPrice !== undefined && (includeUnedited || l.unitPrice !== l.listPrice));
@@ -69,7 +52,7 @@ export function usePriceChecks(lines: readonly DraftLine[], includeUnedited = fa
   return new Map(edited.map((l, i) => [l.key, results[i]?.data]));
 }
 
-// ---------- Settings (administrator) ----------
+// ---------- Configuración (administrador) ----------
 
 export interface MechanicRow {
   id: string;
@@ -90,7 +73,7 @@ export interface AccountRow {
 export const useMechanics = () => useQuery({ queryKey: ['sales-config', 'mechanics'], queryFn: () => api.get<MechanicRow[]>('/sales-config/mechanics') });
 export const useAccounts = () => useQuery({ queryKey: ['sales-config', 'accounts'], queryFn: () => api.get<AccountRow[]>('/sales-config/accounts') });
 
-/** Create / edit mechanics and accounts. The settings lists and the sale options refresh after each one. */
+/** Crear / editar mecánicos y cuentas. Las listas de configuración y las opciones de venta se refrescan después de cada cambio. */
 export function useSalesConfigActions() {
   const client = useQueryClient();
   const done = () => {
@@ -112,38 +95,7 @@ export function useSalesConfigActions() {
   };
 }
 
-// ---------- History, payments on credit and voiding ----------
-
-export interface SaleSummary {
-  id: string;
-  code: string;
-  createdAt: string;
-  status: SaleStatus;
-  seller: string;
-  customerName: string | null;
-  customerPhone: string | null;
-  vehiclePlate: string | null;
-  vehicleModel: string | null;
-  total: number;
-  laborTotal: number;
-  mechanicTotal: number;
-  paidTotal: number;
-  channel: SaleChannel;
-  /** What the marketplace kept (0 in the shop). */
-  commission: number;
-  balance: number;
-}
-
-export interface SaleDetail extends SaleSummary {
-  seller: string;
-  mechanic: { id: string; name: string } | null;
-  notes: string | null;
-  shopLaborTotal: number;
-  voidedAt: string | null;
-  voidReason: string | null;
-  lines: Array<{ id: string; type: SaleLineType; description: string; quantity: number; unitPrice: number; lineTotal: number; mechanicShare: number }>;
-  payments: Array<{ id: string; amount: number; createdAt: string; account: { id: string; name: string }; user: string }>;
-}
+// ---------- Historial, abonos y anulación ----------
 
 export interface SaleFilters {
   q: string;
@@ -190,18 +142,6 @@ export function useVoidSale() {
   });
 }
 
-export interface SaleProfit {
-  status: SaleStatus;
-  channel: SaleChannel;
-  productsProfit: number;
-  usedParts: number;
-  laborShop: number;
-  commission: number;
-  gross: number;
-  /** What the sale really left: the profit minus what the marketplace kept. */
-  real: number;
-}
-
-/** The sale's real profit: administrators only (it uses the cost saved on each line). */
+/** La utilidad real de la venta: solo administradores (usa el costo guardado en cada línea). */
 export const useSaleProfit = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ['sale-profit', id], queryFn: () => api.get<SaleProfit>(`/sales/${id}/profit`), enabled });
+  useQuery({ queryKey: ['sale-profit', id], queryFn: () => api.get<SaleProfitResponse>(`/sales/${id}/profit`), enabled });
