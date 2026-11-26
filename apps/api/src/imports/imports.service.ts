@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import {
   listKey,
   missingPlacement,
@@ -13,6 +13,7 @@ import {
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
 import { CatalogsService } from '../catalogs/catalogs.service';
+import { DATABASE_BUSY_MESSAGE, describeError, isDatabaseBusy } from '../common/unexpected-error.filter';
 import { priceOrFail } from '../inventory/product-helpers';
 import { ProductsService } from '../inventory/products.service';
 import { StockService } from '../inventory/stock.service';
@@ -73,6 +74,8 @@ function messageOf(error: HttpException): string {
 
 @Injectable()
 export class ImportsService {
+  private readonly logger = new Logger('Importación');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -141,6 +144,10 @@ export class ImportsService {
     let created = 0;
     let updated = 0;
     let stockAdjusted = 0;
+    // Cada fila se guarda por separado. Un error INESPERADO (no un problema de la fila; p. ej. la base ocupada) detiene la
+    // importación en orden en vez de dejarla a medias con un error genérico (B-15): lo guardado se queda, se escribe la
+    // auditoría y se avisa la fila. Volver a importar el mismo archivo es seguro: las filas se reconocen y nada se duplica.
+    let stopped: { rowNumber: number; reason: string } | null = null;
 
     for (const item of plan.planned) {
       try {
@@ -151,10 +158,17 @@ export class ImportsService {
           const productId = item.productId as string;
           await this.products.update(productId, this.toUpdateInput(item, ids), ip);
           updated++;
-          if (options.updateStock && (await this.adjustStock(productId, item.row.quantity, ip))) stockAdjusted++;
+          if (options.updateStock && (await this.stock.setStockTo(productId, item.row.quantity, IMPORT_REASON, ip))) stockAdjusted++;
         }
       } catch (error) {
-        if (!(error instanceof HttpException)) throw error;
+        if (!(error instanceof HttpException)) {
+          stopped = {
+            rowNumber: item.rowNumber,
+            reason: isDatabaseBusy(error) ? DATABASE_BUSY_MESSAGE : 'Ocurrió un error inesperado (quedó en el registro).',
+          };
+          this.logger.error(`Importación detenida en la fila ${item.rowNumber}: ${describeError(error).line}`);
+          break;
+        }
         issues.push({ rowNumber: item.rowNumber, messages: [messageOf(error)], cells: item.cells });
       }
     }
@@ -165,7 +179,15 @@ export class ImportsService {
       action: 'IMPORT',
       userId,
       ip,
-      changes: { totalRows: plan.totalRows, created, updated, stockAdjusted, errors: issues.length, updateStock: options.updateStock },
+      changes: {
+        totalRows: plan.totalRows,
+        created,
+        updated,
+        stockAdjusted,
+        errors: issues.length,
+        updateStock: options.updateStock,
+        stoppedAtRow: stopped?.rowNumber ?? null,
+      },
     });
 
     return {
@@ -179,6 +201,8 @@ export class ImportsService {
       newLocations: plan.newLocations,
       errors: this.listIssues(issues),
       errorsTruncated: issues.length > MAX_LISTED,
+      /** null = se procesaron todas las filas; si no, la fila donde se detuvo y por qué (las siguientes no se procesaron). */
+      stopped,
     };
   }
 
@@ -422,14 +446,5 @@ export class ImportsService {
       ...(row.fiscalBook !== undefined && { fiscalBook: row.fiscalBook }),
       isActive: true,
     };
-  }
-
-  /** Sets the stock to the imported quantity with an adjustment movement. Returns true if it changed. */
-  private async adjustStock(productId: string, quantity: number, ip?: string): Promise<boolean> {
-    const current = await this.prisma.product.findUniqueOrThrow({ where: { id: productId }, select: { stockOnHand: true } });
-    const difference = quantity - current.stockOnHand;
-    if (difference === 0) return false;
-    await this.stock.register({ productId, type: difference > 0 ? 'ADJUST_IN' : 'ADJUST_OUT', quantity: Math.abs(difference), reason: IMPORT_REASON }, ip);
-    return true;
   }
 }

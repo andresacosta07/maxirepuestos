@@ -100,6 +100,30 @@ eceipts).
     return { movement, receipts };
   }
 
+  /**
+   * Deja el stock de un producto en una cantidad exacta (la CANTIDAD de una importación) con UN movimiento de ajuste. El stock
+   * actual se lee DENTRO de la transacción del movimiento (B-15 de AUDITORIA.md): una venta hecha en el mismo momento no puede
+   * dejarlo distinto de lo contado. Devuelve true si el stock cambió.
+   */
+  async setStockTo(productId: string, quantity: number, reason: string, ip?: string): Promise<boolean> {
+    const userId = await this.actor.getId();
+    return guarded(() =>
+      this.prisma.$transaction(async (tx) => {
+        const { stockOnHand } = await tx.product.findUniqueOrThrow({ where: { id: productId }, select: { stockOnHand: true } });
+        const difference = quantity - stockOnHand;
+        if (difference === 0) return false;
+        const type = difference > 0 ? 'ADJUST_IN' : 'ADJUST_OUT';
+        const amount = Math.abs(difference);
+        const { movement } = await this.applyMovement(tx, { productId, type, quantity: amount, reason, userId });
+        await this.audit.log(
+          { entity: 'StockMovement', entityId: movement.id, action: 'CREATE', userId, ip, changes: { productId, type, quantity: amount, reason } },
+          tx,
+        );
+        return true;
+      }),
+    );
+  }
+
   async register(input: StockMovementCreateInput, ip?: string) {
     const userId = await this.actor.getId();
     return guarded(() =>

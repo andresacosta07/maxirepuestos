@@ -89,7 +89,12 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     if (!file) return;
     confirm.mutate(
       { file, updateStock },
-      { onSuccess: (r) => toast('success', `Importación lista: ${r.createdCount} creados, ${r.updatedCount} actualizados.`) },
+      {
+        onSuccess: (r) =>
+          r.stopped
+            ? toast('error', `La importación se detuvo en la fila ${r.stopped.rowNumber}. Revisa el aviso.`)
+            : toast('success', `Importación lista: ${r.createdCount} creados, ${r.updatedCount} actualizados.`),
+      },
     );
   }
 
@@ -229,6 +234,16 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
 
       {result && (
         <div className="space-y-4" aria-live="polite">
+          {result.stopped && (
+            <div role="alert" className="space-y-1 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              <p className="font-semibold">La importación se detuvo en la fila {result.stopped.rowNumber}.</p>
+              <p>{result.stopped.reason}</p>
+              <p>
+                Las filas anteriores quedaron guardadas; las siguientes no se procesaron. Vuelve a importar el mismo archivo: lo ya importado se reconoce y no
+                se duplica.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-3">
             <Stat label="Creados" value={result.createdCount} tone="ok" />
             <Stat label="Actualizados" value={result.updatedCount} tone="accent" />

@@ -199,6 +199,8 @@ export interface ImportResult {
   errorCount: number;
   errors: ImportIssue[];
   errorsTruncated: boolean;
+  /** null = se procesaron todas las filas; si no, la fila donde un problema inesperado la detuvo (las siguientes no se procesaron). */
+  stopped: { rowNumber: number; reason: string } | null;
 }
 
 // ---------- Purchasing ----------

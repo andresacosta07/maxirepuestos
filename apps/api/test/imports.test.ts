@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import ExcelJS from 'exceljs';
+import { ProductsService } from '../src/inventory/products.service';
 import { startTestApp, type TestApp } from './helpers/test-app';
 
 interface Preview {
@@ -16,6 +17,8 @@ interface Result {
   createdCount: number;
   updatedCount: number;
   errorCount: number;
+  stockAdjustedCount: number;
+  stopped: { rowNumber: number; reason: string } | null;
 }
 
 type Row = Record<string, string | number>;
@@ -64,6 +67,44 @@ describe('importación de Excel', () => {
     assert.deepEqual([await flag('fis-si'), await flag('fis-vacio')], [true, false]);
     const bad = await preview([{ ...good, REFERENCIA: 'fis-raro', 'LIBRO FISCAL': 'tal vez' }]);
     assert.match(JSON.stringify(bad.errors), /LIBRO FISCAL: Escribe SI o NO/);
+  });
+
+  it('con «actualizar stock», un producto existente queda EXACTAMENTE con la cantidad del Excel y su kardex cuadra (B-15)', async () => {
+    await app.upload<Result>('/imports/confirm', await workbook([{ ...good, REFERENCIA: 'stk-1', CANTIDAD: 2 }]));
+    const res = await app.upload<Result>('/imports/confirm?updateStock=true', await workbook([{ ...good, REFERENCIA: 'stk-1', CANTIDAD: 7 }]));
+    assert.equal(res.body.stockAdjustedCount, 1, JSON.stringify(res.body));
+    const product = await app.prisma.product.findFirstOrThrow({ where: { refKey: 'stk-1' } });
+    assert.equal(product.stockOnHand, 7);
+    const kardex = await app.prisma.stockMovement.aggregate({ where: { productId: product.id }, _sum: { signedDelta: true } });
+    assert.equal(kardex._sum.signedDelta, 7);
+  });
+
+  it('un error inesperado en una fila detiene la importación en orden: avisa la fila, deja la auditoría y reimportar no duplica (B-15)', async () => {
+    const products = app.nest.get(ProductsService);
+    const original = products.create.bind(products);
+    let calls = 0;
+    products.create = (...args: Parameters<typeof original>) => (++calls === 2 ? Promise.reject(new Error('fallo inesperado')) : original(...args));
+    const file = await workbook([
+      { ...good, REFERENCIA: 'stop-1' },
+      { ...good, REFERENCIA: 'stop-2' },
+      { ...good, REFERENCIA: 'stop-3' },
+    ]);
+    let res;
+    try {
+      res = await app.upload<Result>('/imports/confirm', file);
+    } finally {
+      products.create = original;
+    }
+    assert.equal(res.status, 200, 'no es un error 500 genérico');
+    assert.equal(res.body.createdCount, 1);
+    assert.equal(res.body.stopped?.rowNumber, 3, 'fila 3 del Excel (la 1 es el encabezado)');
+    const audit = await app.prisma.auditLog.findFirstOrThrow({ where: { action: 'IMPORT' }, orderBy: { createdAt: 'desc' } });
+    assert.equal(JSON.parse(audit.changes ?? '{}').stoppedAtRow, 3);
+
+    const again = await app.upload<Result>('/imports/confirm', file);
+    assert.equal(again.body.stopped, null);
+    assert.deepEqual([again.body.createdCount, again.body.updatedCount], [2, 1], 'crea las que faltaban y solo actualiza la que ya estaba');
+    assert.equal(await app.prisma.product.count({ where: { refKey: { in: ['stop-1', 'stop-2', 'stop-3'] } } }), 3);
   });
 
   it('una fila válida se importa: referencia y aplicación en mayúsculas, precio calculado y stock inicial', async () => {
