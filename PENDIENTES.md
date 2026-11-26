@@ -5,7 +5,7 @@
 ## Lo que ya está hecho
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
-- **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock).
+- **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
 - Git con un cambio por corrección. Lint, formato, tipos y **476 pruebas** pasan.
 
 ## 1. Antes de usar la app en el taller
@@ -19,7 +19,7 @@
 > Seguridad, integridad de datos y uso diario: TERMINADOS (2026-11-26). Queda solo mantenimiento.
 
 ### Mantenimiento
-- [ ] **M-14** Tipos de las respuestas de la API copiados a mano en la web.
+- [ ] Traducir al español los comentarios viejos que siguen en inglés (decisión del usuario 2026-11-26: en una pasada aparte, al final).
 - [ ] B-19 a B-32: duplicaciones pequeñas, accesibilidad menor, documentación desactualizada, código sin uso (8 exportaciones de `packages/shared`).
 
 ## 3. Siguientes fases del proyecto

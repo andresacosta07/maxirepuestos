@@ -156,6 +156,8 @@
 - **Corrección:** documentarlo ya; a medio plazo, que `applyMovement` solo mueva stock y que la asignación a pedidos y la deuda las orqueste quien lo llama.
 
 ### M-14 · Los tipos de las respuestas de la API están copiados a mano en la web — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** Los tipos de las respuestas de producto, movimientos, catálogo del vendedor, ventas, caja (día y mes), cuentas por pagar, pedidos y sugerencias viven en `packages/shared` (`responses.ts` de cada módulo); la API declara que los devuelve y la web los importa. Al hacerlo aparecieron y se corrigieron: el «esperado» del día de pagos del cierre de mes (descuadre falso en pantalla), el origen MONTH y `marketplaceFees` sin tipo, y el detalle de factura con campos que la API no manda. Quedan en la web, por ser de bajo riesgo, los de configuración (precios, listas, importación, usuarios, mecánicos y cuentas).
 - **Dónde:** `apps/web/src/lib/types.ts` (27 tipos; `Product` en `:21-55` repite `serializeProduct`), más tipos en `cashQueries.ts`, `salesQueries.ts`, `payablesQueries.ts`, `sellerQueries.ts`.
 - **Riesgo:** renombrar o quitar un campo en la API no rompe `tsc` en la web; el fallo aparece solo en pantalla.
 - **Corrección:** exportar los tipos de respuesta desde shared y declarar el retorno de cada serializador con `satisfies`.
