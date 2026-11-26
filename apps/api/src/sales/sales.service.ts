@@ -32,6 +32,9 @@ type Tx = Prisma.TransactionClient;
 
 const label = (p: { brand: { name: string }; manufacturerRef: string }): string => `${p.brand.name} ${p.manufacturerRef}`;
 
+/** Si el producto tiene un costo registrado (los productos viejos pueden no tenerlo). */
+const hasCost = (cost: number | null): cost is number => cost !== null && cost > 0;
+
 @Injectable()
 export class SalesService {
   constructor(
@@ -40,7 +43,7 @@ export class SalesService {
     private readonly stock: StockService,
   ) {}
 
-  /** What the screen needs to build a sale: the default mechanic and the accounts a payment can go to. */
+  /** Lo que la pantalla necesita para armar una venta: el mecánico predeterminado y las cuentas a las que puede ir un pago. */
   async options() {
     const [mechanics, accounts] = await Promise.all([
       this.prisma.mechanic.findMany({
@@ -54,15 +57,15 @@ export class SalesService {
   }
 
   /**
-   * Profit if a part is sold at this price. The salesperson sees it while editing the price (owner's decision);
-   * it is only asked for one part at a time. A salesperson may not sell below the cost (no loss).
+   * Utilidad si un repuesto se vende a este precio. El vendedor la ve mientras edita el precio (decisión del dueño); se pide
+   * de a un repuesto. El vendedor no puede vender por debajo del costo (sin pérdida) ni un repuesto sin costo registrado.
    */
   async priceCheck(input: PriceCheckInput) {
     const product = await this.prisma.product.findFirst({ where: { id: input.productId, isActive: true }, select: { salePrice: true, costWithIva: true } });
     if (!product) throw new NotFoundException('Producto no encontrado');
     const user = currentUser();
-    // The profit lets one work out the cost (owner's decision to show it anyway, M-1 of AUDITORIA.md): every check made by a
-    // salesperson is recorded, so an unusual number of checks can be noticed. The record never has the cost or the profit.
+    // Con la utilidad se puede deducir el costo (el dueño decidió mostrarla igual, M-1 de AUDITORIA.md): cada consulta del
+    // vendedor queda registrada, para notar si se abusa. El registro nunca tiene el costo ni la utilidad.
     if (user?.role === 'VENDEDOR') {
       await this.audit.log({ entity: 'Product', entityId: input.productId, action: 'PRICE_CHECK', userId: user.id, changes: { unitPrice: input.unitPrice } });
     }
@@ -71,14 +74,14 @@ export class SalesService {
       listPrice: product.salePrice,
       profitAmount: profit.amount,
       profitPct: profit.pct,
-      allowed: profit.amount >= 0 || user?.role === 'ADMIN',
+      allowed: user?.role === 'ADMIN' || (hasCost(product.costWithIva) && profit.amount >= 0),
     };
   }
 
-  /** The history: newest first, searchable by customer, phone, plate, model or consecutive (with or without the dash), day and status. */
+  /** El historial: lo más reciente primero; se busca por cliente, teléfono, placa, modelo o consecutivo (con o sin guion), día y estado. */
   async list(query: SaleListQuery) {
     const range = dayRange(query.from, query.to);
-    // "ven-000001" and "abc-123" are stored without the dash, so the search drops it too.
+    // «ven-000001» y «abc-123» se guardan sin guion, así que la búsqueda también lo quita.
     const terms = searchTerms(query.q ?? '')
       .map((term) => term.replace(/[\s-]/g, ''))
       .filter(Boolean);
@@ -100,7 +103,7 @@ export class SalesService {
     return { items: rows.map(serializeSaleSummary), total, page: query.page, pageSize: query.pageSize };
   }
 
-  /** A payment (abono) on a credit sale; the sale becomes PAID when the balance reaches zero. */
+  /** Un abono a una venta a crédito; la venta pasa a PAGADA cuando el saldo llega a cero. */
   async addPayment(id: string, input: SalePaymentCreateInput, ip?: string) {
     const user = currentUser();
     if (!user) throw new UnauthorizedException('Inicia sesión para continuar');
@@ -116,7 +119,7 @@ export class SalesService {
           await this.checkAccounts(tx, { payments: [input] });
 
           const paidTotal = sale.paidTotal + input.amount;
-          // Optimistic lock: only if nobody else paid in the meantime.
+          // Bloqueo optimista: solo si nadie más pagó mientras tanto.
           const updated = await tx.sale.updateMany({
             where: { id, status: 'OPEN', paidTotal: sale.paidTotal },
             data: { paidTotal, status: saleStatusFor(sale.total, paidTotal) },
@@ -141,8 +144,8 @@ export class SalesService {
   }
 
   /**
-   * Voids a sale (administrator only): the parts go back to the stock with a movement and the sale stays in the history.
-   * What the customer had already paid is shown so it can be returned; the daily close takes it from the cash.
+   * Anula una venta (solo administrador): los repuestos vuelven al stock con un movimiento y la venta queda en el historial.
+   * Lo que el cliente ya había pagado se muestra para devolverlo; el cierre del día lo saca de la caja.
    */
   async voidSale(id: string, input: SaleVoidInput, ip?: string) {
     const user = currentUser();
@@ -158,7 +161,7 @@ export class SalesService {
         if (sale.status === 'VOID') throw new UnprocessableEntityException('La venta ya está anulada');
         const code = formatSaleCode(sale.number);
 
-        // ADJUST_IN (not IN): returned parts must not be matched against open purchase orders.
+        // ADJUST_IN (no IN): los repuestos devueltos no se deben asignar a pedidos abiertos.
         for (const line of sale.lines) {
           if (!line.productId) continue;
           await this.stock.applyMovement(tx, {
@@ -182,8 +185,8 @@ export class SalesService {
   }
 
   /**
-   * The receipt as a PDF, made on demand and sent straight to the browser: nothing is saved in the database or on disk.
-   * It is built from the same data the salesperson already sees (never costs, and never the mechanic's share).
+   * El comprobante en PDF, hecho al pedirlo y enviado directo al navegador: no se guarda nada en la base ni en el disco.
+   * Se arma con los mismos datos que ya ve el vendedor (nunca costos ni la parte del mecánico).
    */
   async receiptPdf(id: string): Promise<{ file: Buffer; filename: string }> {
     const sale = await this.readWith(this.prisma, id);
@@ -191,8 +194,9 @@ export class SalesService {
   }
 
   /**
-   * The real profit of a sale (administrator only): what the parts earned over their cost, the used parts, the shop's half of the
-   * labor, minus what the marketplace kept. It reads the cost saved on each line, so it is never part of the salesperson's responses.
+   * La utilidad real de una venta (solo administrador): lo que ganaron los repuestos sobre su costo, los repuestos de segunda y la
+   * mitad de la mano de obra del taller, menos lo que se quedó el marketplace. Lee el costo guardado en cada línea, por eso nunca
+   * está en las respuestas del vendedor.
    */
   async profit(id: string) {
     const sale = await this.prisma.sale.findUnique({
@@ -275,12 +279,12 @@ export class SalesService {
                     unitCost: product?.costWithIva ?? null,
                     listPrice: product?.salePrice ?? null,
                     mechanicShare: line.type === 'LABOR' ? splitLabor(amount).mechanic : 0,
-                    // The libro fiscal keeps what the product was WHEN it was sold.
+                    // El libro fiscal conserva cómo era el producto CUANDO se vendió.
                     fiscalBook: product?.fiscalBook ?? false,
                   };
                 }),
               },
-              // In Mercado Libre the (single) payment arrives minus the marketplace's commission.
+              // En Mercado Libre el pago (único) llega menos la comisión del marketplace.
               payments: {
                 create: input.payments.map((p) => ({
                   accountId: p.accountId,
@@ -293,7 +297,7 @@ export class SalesService {
             select: { id: true },
           });
 
-          // Parts leave the stock through the kardex, in this same transaction.
+          // Los repuestos salen del stock por el kardex, en esta misma transacción.
           for (const line of input.lines) {
             if (line.type !== 'PRODUCT') continue;
             await this.stock.applyMovement(tx, {
@@ -324,7 +328,7 @@ export class SalesService {
     );
   }
 
-  /** Active products, enough stock and (for a salesperson) no price below the cost. Messages never reveal the cost. */
+  /** Productos activos, con stock suficiente y (para el vendedor) sin precio por debajo del costo. Los mensajes nunca revelan el costo. */
   private async checkProducts(tx: Tx, input: SaleCreateInput, isAdmin: boolean) {
     const ids = input.lines.flatMap((l) => (l.type === 'PRODUCT' ? [l.productId] : []));
     const rows = await tx.product.findMany({
@@ -341,6 +345,10 @@ export class SalesService {
       if (product.stockOnHand < line.quantity) {
         throw new UnprocessableEntityException(`No hay suficiente stock de ${label(product)}: quedan ${product.stockOnHand}`);
       }
+      // Sin costo registrado (productos viejos) el vendedor no tiene un mínimo y podría venderlo a $0 (B-6): no lo vende él.
+      if (!isAdmin && !hasCost(product.costWithIva)) {
+        throw new UnprocessableEntityException(`${label(product)} no tiene costo registrado: pídele al administrador que lo complete antes de venderlo`);
+      }
       if (!isAdmin && line.unitPrice < (product.costWithIva ?? 0)) {
         throw new UnprocessableEntityException(`El precio de ${label(product)} está por debajo del mínimo permitido`);
       }
@@ -348,7 +356,7 @@ export class SalesService {
     return products;
   }
 
-  /** Only sales with labor have a mechanic: the chosen one, or the default. */
+  /** Solo las ventas con mano de obra tienen mecánico: el elegido o el predeterminado. */
   private async resolveMechanic(tx: Tx, input: SaleCreateInput): Promise<string | undefined> {
     if (!input.lines.some((l) => l.type === 'LABOR')) return undefined;
     const mechanic = input.mechanicId

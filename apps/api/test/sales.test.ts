@@ -183,6 +183,21 @@ describe('ventas', () => {
       assert.doesNotMatch(JSON.stringify(below.body), /119/, 'el mensaje no revela el costo');
     });
 
+    it('un producto sin costo registrado no lo vende el vendedor (podría venderlo a $0); el administrador sí (B-6)', async () => {
+      const product = await part(5);
+      await app.prisma.product.update({ where: { id: product.id }, data: { costWithIva: null } }); // como un producto viejo
+      const body = (unitPrice: number) => ({
+        lines: [{ type: 'PRODUCT', productId: product.id, quantity: 1, unitPrice }],
+        payments: [{ accountId: cash, amount: unitPrice }],
+      });
+      const bySeller = await sell(body(1000));
+      assert.equal(bySeller.status, 422);
+      assert.match(JSON.stringify(bySeller.body), /no tiene costo registrado/);
+      const check = await app.vendedor.request<{ allowed: boolean }>('POST', '/sales/price-check', { productId: product.id, unitPrice: 1000 });
+      assert.equal(check.body.allowed, false, 'la verificación en vivo ya se lo avisa');
+      assert.equal((await sell(body(1000), app)).status, 201, 'el administrador sí');
+    });
+
     it('el administrador sí puede vender por debajo del costo', async () => {
       const product = await part(2);
       const res = await sell(

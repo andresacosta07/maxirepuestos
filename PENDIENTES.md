@@ -17,7 +17,7 @@
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
 ### Seguridad
-- [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-6 (productos sin costo a $0), B-7 (`CORS_ORIGINS` en producción), B-9 (`?download` sin Zod).
+- [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-7 (`CORS_ORIGINS` en producción).
 
 ### Integridad de los datos
 
