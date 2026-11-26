@@ -126,6 +126,8 @@
 - **Corrección:** `serve.mjs` redirige la salida a `logs/app-YYYY-MM-DD.log` con retención de N días; `ExceptionFilter` que registre código, ruta y usuario (no el cuerpo). Añadir `logs/` a `.gitignore`.
 
 ### M-10 · `reset-operational-data.mjs` deja el stock sin kardex — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** En la misma transacción, tras recrear los triggers, crea un movimiento INITIAL por cada producto con stock (firmado por el primer ADMIN activo), comprueba que 0 productos queden sin cuadrar (si no, cancela todo) y audita `RESET_OPERATIONAL_DATA`. Se niega si algo escucha en `PORT`. Probado sobre una copia de la base real: 613 productos y 856 unidades iguales antes y después, 521 movimientos iniciales, 0 sin cuadrar, 31 triggers.
 - **Dónde:** `scripts/reset-operational-data.mjs:28` borra `StockMovement` y conserva `Product.stockOnHand` (a propósito, según su comentario).
 - **Riesgo:** rompe la regla «stock = suma del kardex»: la revisión «Revisar la información» (`apps/api/src/backups/integrity.service.ts:67-79`) marcará error en todos los productos con stock, y se pierde la trazabilidad. Tampoco comprueba que la API esté detenida.
 - **Corrección:** en la misma transacción, insertar un movimiento INITIAL por cada producto con stock > 0; abortar si la API responde.
