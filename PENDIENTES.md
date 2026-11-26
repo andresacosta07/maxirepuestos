@@ -34,7 +34,7 @@
 Decisión del usuario (2026-11-25): la instalación definitiva se hace al terminar todo lo anterior. Guía: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 - [ ] Arranque automático al encender el PC: `scripts\install-autostart.ps1`.
-- [x] Backup agendado (2026-11-26): lunes a sábado 4:50 pm, copia local en `backups\x60 y en Google Drive (maxirepuestosdela24@gmail.com, carpeta Backups, `BACKUP_CLOUD_DIR`). El `.env` está guardado a mano en esa carpeta.
+- [x] Backup agendado (2026-11-26): lunes a sábado 4:50 pm, copia local en la carpeta backups y en Google Drive (maxirepuestosdela24@gmail.com, carpeta Backups, `BACKUP_CLOUD_DIR`). El `.env` está guardado a mano en esa carpeta.
 - [ ] Marcar como **Privada** la red Wi-Fi del taller (para que los equipos del taller entren por la red local, además de Tailscale).
 
 ## Decisiones ya tomadas (no son pendientes)
