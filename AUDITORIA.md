@@ -91,6 +91,8 @@
 - **Corrección:** añadir `docs/*.xls*`, `.claude/settings.local.json`, `.vscode/`, `*.db-wal`, `*.db-shm`; revisar `git status` antes del primer commit.
 
 ### M-5 · El trigger `CashEntry_immutable` no protege todas las columnas — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** Migración `20261205000000_cash_entry_immutable_all_columns`: todas las columnas quedan congeladas salvo las tres de anulación, que solo pasan de vacías a llenas una vez (no se «des-anula» ni se cambia el motivo). Prueba nueva en `cash.test.ts` (Prisma reporta el rechazo como P2003). Aplicada sin problemas a una copia de la base real.
 - **Dónde:** `apps/api/prisma/migrations/20261127000000_cash_close/migration.sql` (`WHEN NEW.amount <> OLD.amount OR … day … accountId … type`).
 - **Riesgo:** a nivel de base se puede «des-anular» un movimiento (`voidedAt` → NULL) o cambiar `saleId`, `payableId`, `source`, `groupId`, `createdById`. El servicio no lo hace, pero la base no lo impide, al contrario de lo que promete la regla «solo se anula».
 - **Corrección:** migración nueva que amplíe el `WHEN` (incluyendo `OLD.voidedAt IS NOT NULL` y comparaciones con `IS NOT` para los NULL) + prueba.

@@ -393,10 +393,47 @@ describe('cierre de caja', () => {
   });
 
   describe('reglas de la base de datos', () => {
-    it('los movimientos de caja no se editan ni se borran, solo se anulan; y los días cerrados no se borran', async () => {
+    it('los movimientos de caja no se editan ni se borran, solo se anulan', async () => {
       const entry = await app.prisma.cashEntry.findFirstOrThrow();
       await assert.rejects(() => app.prisma.cashEntry.update({ where: { id: entry.id }, data: { amount: 1 } }));
       await assert.rejects(() => app.prisma.cashEntry.delete({ where: { id: entry.id } }));
+    });
+
+    it('en la base, un movimiento de caja solo se anula UNA vez: ninguna otra columna cambia y no se «des-anula» (M-5)', async () => {
+      const entry = await app.prisma.cashEntry.create({
+        data: {
+          day: TODAY,
+          type: 'EXPENSE',
+          accountId: id['Efectivo'] as string,
+          amount: -1000,
+          source: 'MANUAL',
+          note: 'prueba',
+          createdById: app.ids.adminId,
+        },
+      });
+      // Prisma reports a trigger abort as P2003 (see CLAUDE.md); none of these changes touches a real relation.
+      const TRIGGER_ABORT = { code: 'P2003' };
+      const change = (data: Record<string, unknown>) => app.prisma.cashEntry.update({ where: { id: entry.id }, data });
+      for (const data of [
+        { note: 'otra nota' },
+        { source: 'CLOSE' },
+        { groupId: 'otro-grupo' },
+        { saleId: null, payableId: 'otra-factura' },
+        { createdById: app.ids.vendedorId },
+        { voidReason: 'sin anular' }, // the reason alone, without voiding
+      ]) {
+        await assert.rejects(() => change(data), TRIGGER_ABORT, JSON.stringify(data));
+      }
+
+      await change({ voidedAt: new Date(), voidedById: app.ids.adminId, voidReason: 'error al digitar' }); // the void itself: allowed
+      await assert.rejects(() => change({ voidedAt: null, voidedById: null, voidReason: null }), TRIGGER_ABORT, 'no se des-anula');
+      await assert.rejects(() => change({ voidReason: 'otro motivo' }), TRIGGER_ABORT, 'el motivo no cambia después');
+      const after = await app.prisma.cashEntry.findUniqueOrThrow({ where: { id: entry.id } });
+      assert.equal(after.voidReason, 'error al digitar');
+      assert.equal(after.amount, -1000);
+    });
+
+    it('los días cerrados no se borran y un movimiento de valor 0 no se crea', async () => {
       await assert.rejects(() => app.prisma.cashDay.delete({ where: { day: D0 } }));
       await assert.rejects(() =>
         app.prisma.cashEntry.create({

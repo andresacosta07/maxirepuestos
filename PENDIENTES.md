@@ -20,7 +20,6 @@
 - [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-6 (productos sin costo a $0), B-7 (`CORS_ORIGINS` en producción), B-9 (`?download` sin Zod).
 
 ### Integridad de los datos
-- [ ] **M-5** La regla de la base que impide editar movimientos de caja no protege todas las columnas → migración nueva.
 - [ ] **M-10** `reset-operational-data.mjs` deja el stock sin su kardex.
 - [ ] **M-13** Un movimiento de entrada (IN) crea cuentas por pagar sin que esté documentado.
 - [ ] B-14 (base ocupada → error genérico), B-15 (importación no atómica), B-16 (retención de copias manuales), B-17 (revisión de triggers imprecisa), B-18 (reglas sin prueba).
