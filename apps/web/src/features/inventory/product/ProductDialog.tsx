@@ -70,7 +70,14 @@ function ActiveToggle({ p }: { p: ProductDetail }) {
 
 export function ProductDialog({ productId, onClose }: { productId: string; onClose: () => void }) {
   const { data: p, isLoading, isError, error } = useProductDetail(productId);
-  const [tab, setTab] = useState<TabId>('summary');
+  const [tab, setTabState] = useState<TabId>('summary');
+  // Cada pestaña se monta la primera vez que se abre (B-27: abrir el producto no pide movimientos ni historial) y después queda
+  // montada, para no perder lo escrito en «Editar» al cambiar de pestaña.
+  const [opened, setOpened] = useState<ReadonlySet<TabId>>(() => new Set<TabId>(['summary']));
+  const setTab = useCallback((id: TabId) => {
+    setTabState(id);
+    setOpened((current) => (current.has(id) ? current : new Set([...current, id])));
+  }, []);
   const [edit, setEdit] = useState<EditStatus>(IDLE);
   const [resets, setResets] = useState(0);
   const onStatus = useCallback((status: EditStatus) => setEdit(status), []);
@@ -124,13 +131,15 @@ export function ProductDialog({ productId, onClose }: { productId: string; onClo
           </div>
           {/* The form stays mounted while another tab is open, so unsaved edits are not lost. */}
           <div id="product-panel-edit" role="tabpanel" aria-labelledby="product-tab-edit" hidden={tab !== 'edit'}>
-            <ProductEditForm key={`${p.updatedAt}-${resets}`} p={p} formId={FORM_ID} onStatus={onStatus} onSaved={() => setTab('summary')} />
+            {opened.has('edit') && (
+              <ProductEditForm key={`${p.updatedAt}-${resets}`} p={p} formId={FORM_ID} onStatus={onStatus} onSaved={() => setTab('summary')} />
+            )}
           </div>
           <div id="product-panel-movements" role="tabpanel" aria-labelledby="product-tab-movements" hidden={tab !== 'movements'}>
-            <ProductMovements p={p} />
+            {opened.has('movements') && <ProductMovements p={p} />}
           </div>
           <div id="product-panel-prices" role="tabpanel" aria-labelledby="product-tab-prices" hidden={tab !== 'prices'}>
-            <ProductPriceHistory productId={p.id} />
+            {opened.has('prices') && <ProductPriceHistory productId={p.id} />}
           </div>
         </>
       )}
