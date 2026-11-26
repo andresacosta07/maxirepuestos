@@ -42,8 +42,8 @@ export function Dialog({ title, onClose, variant = 'modal', size = 'md', toolbar
           isDrawer
             ? 'animate-slide-in absolute right-0 top-0 flex h-full w-full max-w-xl flex-col border-l border-line bg-surface shadow-pop outline-none'
             : size === 'xl'
-              ? 'animate-pop-in absolute left-1/2 top-1/2 flex h-[min(94vh,52rem)] w-[min(96vw,68rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-line bg-surface shadow-pop outline-none'
-              : 'animate-pop-in absolute left-1/2 top-1/2 flex max-h-[90vh] w-[min(92vw,44rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-line bg-surface shadow-pop outline-none'
+              ? 'animate-pop-in absolute left-1/2 top-1/2 flex h-[min(94vh,52rem)] supports-[height:1dvh]:h-[min(94dvh,52rem)] w-[min(96vw,68rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-line bg-surface shadow-pop outline-none'
+              : 'animate-pop-in absolute left-1/2 top-1/2 flex max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] w-[min(92vw,44rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-line bg-surface shadow-pop outline-none'
         }
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">

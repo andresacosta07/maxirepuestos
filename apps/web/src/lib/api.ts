@@ -93,5 +93,6 @@ export function downloadBlob(blob: Blob, filename: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Se libera un momento después: liberarlo enseguida puede cortar la descarga en Safari (B-28).
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
