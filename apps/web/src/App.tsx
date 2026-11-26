@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { CloseIcon, HelpIcon, MenuIcon } from './components/Icons';
+import { HelpIcon, MenuIcon } from './components/Icons';
+import { MobileMenu } from './components/MobileMenu';
 import { AccountActions, ApiStatus, Logo, NavLinks, Sidebar, type ApiState } from './components/Sidebar';
 import { Tour } from './components/Tour';
 import { PAYABLES_TOUR } from './features/payables/tourSteps';
@@ -105,13 +106,6 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [tourKey]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
-
   const closeTour = () => {
     setTourOpen(false);
     saveFlag(tourKey);
@@ -136,26 +130,18 @@ export function App() {
         </button>
       </header>
 
-      {/* Mobile drawer */}
+      {/* Menú del celular */}
       {menuOpen && (
-        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menú">
-          <button type="button" aria-label="Cerrar menú" className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm" onClick={() => setMenuOpen(false)} />
-          <div className="animate-slide-in absolute left-0 top-0 flex h-full w-72 max-w-[85%] flex-col justify-between border-r border-line bg-surface p-6 shadow-pop">
-            <div className="flex flex-col gap-8">
-              <div className="flex items-center justify-between">
-                <Logo className="h-6 w-auto" />
-                <button type="button" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} className="btn btn-ghost !px-2">
-                  <CloseIcon />
-                </button>
-              </div>
-              <NavLinks route={route} pending={pending} bills={bills} expanded onNavigate={() => setMenuOpen(false)} />
-            </div>
-            <div className="flex flex-col gap-4">
+        <MobileMenu
+          onClose={() => setMenuOpen(false)}
+          top={<NavLinks route={route} pending={pending} bills={bills} expanded onNavigate={() => setMenuOpen(false)} />}
+          bottom={
+            <>
               <AccountActions expanded />
               <ApiStatus state={api} expanded />
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
 
       {/* Bottom space: the floating guide button, plus a bottom bar when there is one (--bottom-bar), never cover the end of the page. */}

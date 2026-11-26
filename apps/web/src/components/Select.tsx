@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { FLOATING_PANEL_ATTR } from './useModalFocus';
 import { createPortal } from 'react-dom';
 import { normalizeKey } from '@maxi/shared';
 import { CheckIcon, ChevronIcon, SearchIcon } from './Icons';
@@ -53,6 +54,7 @@ function Panel({ trigger, options, selected, multiple, searchable, listId, foote
   const [place, setPlace] = useState<Placement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const shown = useMemo(() => {
     const key = normalizeKey(query);
@@ -72,12 +74,20 @@ function Panel({ trigger, options, selected, multiple, searchable, listId, foote
   }, [trigger]);
 
   useEffect(() => {
-    (search.current ?? panel.current)?.focus();
     const first = options.findIndex((o) => selected.has(o.value));
     setActive(first >= 0 ? first : 0);
-    // Only when the panel opens.
+    // Solo cuando se abre el panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // El foco entra al buscador (o a la lista) cuando el panel YA está dibujado: se dibuja recién al conocer su posición
+  // (`place`), así que antes el foco se intentaba poner cuando el panel aún no existía y se quedaba en el botón.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!place || focused.current) return;
+    focused.current = true;
+    (search.current ?? list.current)?.focus();
+  }, [place]);
 
   useEffect(() => {
     const onDown = (event: PointerEvent) => {
@@ -120,12 +130,17 @@ function Panel({ trigger, options, selected, multiple, searchable, listId, foote
     }
   }
 
+  // El lector de pantalla anuncia la opción resaltada con las flechas (M-17 de AUDITORIA.md).
+  const optionId = (index: number) => `${listId}-opcion-${index}`;
+  const activeId = shown[active] ? optionId(active) : undefined;
+
   if (!place) return null;
   return createPortal(
     <div
       ref={panel}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      {...{ [FLOATING_PANEL_ATTR]: true }}
       style={{
         position: 'fixed',
         left: place.left,
@@ -147,19 +162,32 @@ function Panel({ trigger, options, selected, multiple, searchable, listId, foote
             className="input !min-h-9 !pl-9"
             placeholder="Buscar…"
             aria-label="Buscar en la lista"
+            role="combobox"
+            aria-expanded="true"
+            aria-autocomplete="list"
             aria-controls={listId}
+            aria-activedescendant={activeId}
             autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
       )}
-      <ul id={listId} role="listbox" aria-multiselectable={multiple || undefined} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <ul
+        ref={list}
+        id={listId}
+        role="listbox"
+        tabIndex={-1}
+        aria-multiselectable={multiple || undefined}
+        aria-activedescendant={searchable ? undefined : activeId}
+        className="min-h-0 flex-1 overflow-y-auto p-1.5 outline-none"
+      >
         {shown.map((option, index) => {
           const isSelected = selected.has(option.value);
           return (
             <li
               key={option.value || '__empty__'}
+              id={optionId(index)}
               role="option"
               aria-selected={isSelected}
               data-index={index}

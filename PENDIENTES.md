@@ -22,7 +22,6 @@
 ### Integridad de los datos
 
 ### Uso diario
-- [ ] **M-17** Foco del teclado en diálogos, menú del celular y selectores.
 - [ ] M-19 (peticiones dobles al filtrar), M-20 («Por pedir» con muchas filas; revisar al cargar el Excel real), M-21 (pedidos realizados: máximo 50).
 
 ### Mantenimiento

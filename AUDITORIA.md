@@ -176,6 +176,8 @@
 - **Corrección:** un componente común de estado (cargando / error con «Reintentar» / vacío).
 
 ### M-17 · Accesibilidad del foco en diálogos, menú del celular y selectores — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** Hook `components/useModalFocus` (común a Dialog y al menú del celular `MobileMenu`): si el foco queda fuera, Tab lo devuelve adentro; solo la ventana de arriba maneja Tab y Esc; el panel del selector cuenta como «adentro». Selector: `aria-activedescendant` con id por opción (buscador con rol combobox). Encontrado y corregido además: al abrir un selector el foco nunca pasaba al buscador (se intentaba antes de dibujar el panel). Verificado en el navegador con teclado real.
 - `components/Dialog.tsx:34-62`: cuando aparece un formulario dentro (Anular venta, Vaciar venta) el foco cae en `body` y Tab sale del diálogo.
 - `App.tsx:140-159`: el menú del celular es `role="dialog" aria-modal` pero no lleva ni atrapa el foco ni bloquea el scroll.
 - `components/Select.tsx:144-186`: sin `aria-activedescendant`; el lector de pantalla no anuncia la opción resaltada. (SOSPECHA: el panel en `createPortal` fuera de un diálogo `aria-modal` puede quedar inerte en VoiceOver.)

@@ -1,74 +1,26 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon } from './Icons';
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** The dialogs that are open now, the last one being on top. */
-const openDialogs: symbol[] = [];
+import { useModalFocus } from './useModalFocus';
 
 interface DialogProps {
   title: string;
   onClose: () => void;
-  /** "drawer" slides in from the right; "modal" is centered. */
+  /** "drawer" entra desde la derecha; "modal" queda centrada. */
   variant?: 'drawer' | 'modal';
-  /** "xl" is a wide, tall modal for dense screens (product detail); it keeps everything in view. */
+  /** "xl" es una ventana ancha y alta para pantallas densas (detalle de producto); deja todo a la vista. */
   size?: 'md' | 'xl';
-  /** Shown under the title and above the scrolling body (tabs, badges…). */
+  /** Se muestra bajo el título y encima del contenido con desplazamiento (pestañas, etiquetas…). */
   toolbar?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }
 
-/** Accessible dialog: focus moves in and is trapped, Esc closes, the page behind does not scroll. */
+/** Ventana accesible: el foco entra y no se escapa, Esc la cierra y la página de atrás no se desplaza (useModalFocus). */
 export function Dialog({ title, onClose, variant = 'modal', size = 'md', toolbar, children, footer }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
-  // Always the latest onClose, without re-running the effect (which would re-order stacked dialogs and steal focus).
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useModalFocus(panel, onClose);
   const titleId = `dialog-title-${title.replace(/\W+/g, '-').toLowerCase()}`;
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const node = panel.current;
-    const firstField = node?.querySelector<HTMLElement>('[data-autofocus]');
-    (firstField ?? node)?.focus();
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const me = Symbol('dialog');
-    openDialogs.push(me);
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        // With dialogs stacked (a confirmation over an order), only the top one closes.
-        if (openDialogs[openDialogs.length - 1] !== me) return;
-        event.stopPropagation();
-        closeRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !node) return;
-      const items = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      openDialogs.splice(openDialogs.indexOf(me), 1);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus();
-    };
-  }, []);
 
   const isDrawer = variant === 'drawer';
   return createPortal(
