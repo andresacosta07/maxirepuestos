@@ -20,7 +20,6 @@
 - [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-6 (productos sin costo a $0), B-7 (`CORS_ORIGINS` en producción), B-9 (`?download` sin Zod).
 
 ### Integridad de los datos
-- [ ] B-18 (reglas sin prueba).
 
 ### Uso diario
 - [ ] **M-7** Pantallas que no se actualizan solas: una venta no refresca «Ventas realizadas», el número de «Pedidos» ni la caja; recibir un pedido no refresca cuentas por pagar. Importante para cerrar caja mientras el vendedor vende.
