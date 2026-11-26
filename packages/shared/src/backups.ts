@@ -58,4 +58,3 @@ export const RESTORE_CONFIRM_WORD = 'RESTAURAR';
 
 export const backupNameSchema = z.string().regex(BACKUP_NAME_PATTERN, 'Copia no válida');
 export const restoreSchema = z.object({ confirm: z.literal(RESTORE_CONFIRM_WORD, { message: `Escribe ${RESTORE_CONFIRM_WORD} para confirmar` }) }).strict();
-export type RestoreInput = z.infer<typeof restoreSchema>;

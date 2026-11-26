@@ -30,8 +30,3 @@ export const formatSaleCode = (number: number): string => `VEN-${String(number).
 /** Where a sale was made. In Mercado Libre the marketplace keeps a commission, so the real profit is smaller. */
 export const SALE_CHANNELS = ['SHOP', 'MERCADO_LIBRE'] as const;
 export type SaleChannel = (typeof SALE_CHANNELS)[number];
-
-export const SALE_CHANNEL_LABELS: Record<SaleChannel, string> = {
-  SHOP: 'Tienda',
-  MERCADO_LIBRE: 'Mercado Libre',
-};

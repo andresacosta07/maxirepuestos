@@ -33,10 +33,6 @@ export const CASH_ENTRY_LABELS: Record<CashEntryType, string> = {
   OWNER_WITHDRAWAL: 'Pago a los dueños',
 };
 
-/** What the administrator types by hand during the day (the rest is made by closing the day or by the transfer form). */
-export const MANUAL_ENTRY_TYPES = ['EXPENSE', 'FEE', 'WITHDRAWAL', 'DISCREPANCY'] as const;
-export type ManualEntryType = (typeof MANUAL_ENTRY_TYPES)[number];
-
 /** MANUAL = typed by the administrator (or a bill payment); CLOSE = made by closing the day; MONTH = made by closing the month. */
 export const CASH_ENTRY_SOURCES = ['MANUAL', 'CLOSE', 'MONTH'] as const;
 export type CashEntrySource = (typeof CASH_ENTRY_SOURCES)[number];

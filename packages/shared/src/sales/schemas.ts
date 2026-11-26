@@ -84,7 +84,6 @@ export const saleCreateSchema = z
     }
   });
 export type SaleCreateInput = z.infer<typeof saleCreateSchema>;
-export type SaleLineInput = SaleCreateInput['lines'][number];
 
 /** "What would my profit be if I sold this part at this price?" (asked while the salesperson edits a price). */
 export const priceCheckSchema = z.object({ productId: id, unitPrice: pesos }).strict();

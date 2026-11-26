@@ -66,8 +66,6 @@ export function dueState(dueDate: string | null, today: string): DueState {
 /** The due date of a monthly bill: that day of `month` (YYYY-MM). */
 export const dueDateOf = (month: string, dueDay: number): string => `${month}-${String(dueDay).padStart(2, '0')}`;
 
-export const monthOf = (day: string): string => day.slice(0, 7);
-
 export function nextMonth(month: string): string {
   return addDays(`${month}-28`, 5).slice(0, 7);
 }
