@@ -1,3 +1,5 @@
+/// <reference types="node" />
+// Esta prueba lee los archivos de la web desde Node (no corre en el navegador): declara sus tipos de Node.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

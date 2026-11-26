@@ -22,7 +22,6 @@
 - [ ] **M-11 / M-12** La utilidad de una venta y la vista previa del cierre están calculadas fuera de `packages/shared`.
 - [ ] **M-13** (resto) Sacar de `applyMovement` la creación de la factura del proveedor (ya está documentada y avisada en pantalla).
 - [ ] **M-14** Tipos de las respuestas de la API copiados a mano en la web.
-- [ ] **B-1** Parches de dependencias de desarrollo (vitest 2.1.9, vite 6.x, @nestjs/cli 11.0.24, tsup 8.5.1).
 - [ ] B-19 a B-32: duplicaciones pequeñas, accesibilidad menor, documentación desactualizada, código sin uso (8 exportaciones de `packages/shared`).
 
 ## 3. Siguientes fases del proyecto

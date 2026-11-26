@@ -104,6 +104,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 - Dinero guardado en pesos enteros.
 - Prisma + SQLite: cuando un trigger de la BD aborta (stock negativo, kardex/auditoría append-only) Prisma lo reporta como P2003 "Foreign key constraint violated". Los servicios deben validar ANTES y devolver mensajes claros en español; tratar P2003 en esas tablas como violación de regla de negocio.
 - Riesgo aceptado: `npm audit` marca `deepmerge-ts` y `effect` (high) dentro del CLI de Prisma 6 (solo desarrollo, config propia). Revisar cuando salga un 6.x corregido; no usar `audit fix --force` (salta a Prisma 7).
+- Riesgos aceptados además (B-1, 2026-11-26; quedan 10 avisos, 0 críticos): `exceljs` → `uuid` (moderado; el arreglo BAJA exceljs), `@nestjs/cli` → glob/minimatch (moderado, herramienta de compilación; arreglo en la 12) y `esbuild` de tsup (bajo, solo su servidor de desarrollo, que tsup no usa). Ya actualizados: vitest 5.1.2, vite 6.4.6, tsup 8.5.1, @nestjs/cli 11.0.24.
 - Versiones fijadas (sin ^). Node 26 en uso; si algo falla por Node, usar Node 22 LTS.
 - Credenciales: 
 pm run db:seed ya no crea usuarios; el primer administrador se crea desde la web (pantalla «Bienvenido»). PIN y sesiones: ver «Autenticación y roles».
