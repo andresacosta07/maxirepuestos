@@ -111,6 +111,26 @@ describe('restaurar una copia con la app detenida (scripts/restore.ps1)', () => 
     assert.equal(existsSync(p.backupFolder), false, 'no se creó ninguna copia previa');
   });
 
+  it('las sesiones que estaban abiertas en la fecha de la copia dejan de servir: todos vuelven a iniciar sesión', () => {
+    const p = paths('sesiones');
+    createCopy(p.database, 'lo-de-hoy');
+    createCopy(p.source, 'de-la-copia');
+    const copy = new DatabaseSync(p.source);
+    copy.exec('CREATE TABLE "Session" (id TEXT, tokenHash TEXT)');
+    copy.prepare('INSERT INTO "Session" (id, tokenHash) VALUES (?, ?)').run('s1', 'hash-de-una-sesion-vieja');
+    copy.close();
+
+    restoreOffline(p);
+
+    const db = new DatabaseSync(p.database);
+    try {
+      assert.equal((db.prepare('SELECT COUNT(*) AS n FROM "Session"').get() as { n: number }).n, 0);
+    } finally {
+      db.close();
+    }
+    assert.deepEqual(names(p.database), ['de-la-copia'], 'el resto de la copia queda intacto');
+  });
+
   it('no deja «restaurar» la base en uso sobre sí misma', () => {
     const p = paths('misma');
     createCopy(p.database, 'lo-de-hoy');

@@ -17,7 +17,6 @@
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
 ### Seguridad
-- [ ] **B-2** Restaurar una copia revive las sesiones y usuarios de esa fecha → borrar las sesiones después de restaurar.
 - [ ] **B-4** «Cambiar mi PIN» no cuenta los PIN actuales equivocados → usar el mismo contador y bloqueo del inicio de sesión.
 - [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-6 (productos sin costo a $0), B-7 (`CORS_ORIGINS` en producción), B-9 (`?download` sin Zod).
 

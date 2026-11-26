@@ -322,6 +322,10 @@ export function BackupsTab() {
             </li>
             <li>Antes de restaurar se guarda automáticamente una copia de cómo está todo ahora, por si te arrepientes.</li>
             <li>La aplicación se reinicia (unos segundos) y todas las personas deben volver a iniciar sesión. Avísales antes.</li>
+            <li>
+              Los usuarios vuelven a como estaban en esa fecha: si después desactivaste a alguien o le cambiaste el PIN, revísalo en{' '}
+              <strong>Configuración › Usuarios</strong>.
+            </li>
           </ul>
           <label htmlFor="restore-word" className="block font-semibold">
             Para confirmar escribe {RESTORE_CONFIRM_WORD}

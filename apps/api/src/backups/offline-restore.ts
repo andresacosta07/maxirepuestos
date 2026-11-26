@@ -42,6 +42,7 @@ export function restoreOffline({ source, database, backupFolder }: OfflineRestor
 
   for (const side of SQLITE_SIDE_FILES) rmSync(`${database}${side}`, { force: true });
   copyFileSync(source, database);
+  closeAllSessions(database);
 
   const before = saved.safety ? basename(saved.safety) : 'no había base';
   appendFileSync(join(backupFolder, RESTORE_HISTORY_NAME), `${new Date().toISOString()} · se restauró ${basename(source)} por comandos (copia previa: ${before})\n`);
@@ -66,6 +67,20 @@ function keepCurrent(database: string, backupFolder: string): OfflineRestoreResu
   }
   rmSync(target, { force: true });
   return { safety: dirname(raw), rawSafety: true };
+}
+
+/**
+ * A restored copy carries the sessions that were open on its date: they must not work again, everyone signs in again
+ * (scripts/serve.mjs does the same for a restore requested from the app).
+ */
+export function closeAllSessions(database: string): void {
+  const db = new DatabaseSync(database);
+  try {
+    const hasSessions = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Session'").get();
+    if (hasSessions) db.exec('DELETE FROM "Session"');
+  } finally {
+    db.close();
+  }
 }
 
 /** Copies the .db and its side files (as they are) into a folder; returns the path of the copied .db. */

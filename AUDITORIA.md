@@ -199,7 +199,7 @@
 | # | Hallazgo | Dónde | Estado | Corrección |
 |---|---|---|---|---|
 | B-1 | Dependencias de **desarrollo** con avisos: `vitest 2.1.8` (crítico, tinypool), `vite 6.0.11` (alto, `server.fs.deny`), `@nestjs/cli 11.0.2` (glob/picomatch), `tsup`/`esbuild`. Riesgo bajo: no se exponen (vite solo en localhost). | `package.json` de cada workspace | VERIFICADO (`npm audit`) | Parches sin cambio de versión mayor: vitest 2.1.9, vite 6.x reciente, @nestjs/cli 11.0.24, tsup 8.5.1; volver a correr pruebas |
-| B-2 | Restaurar una copia revive las sesiones abiertas y los usuarios/PIN de esa fecha (p. ej. un vendedor ya desactivado) | `scripts/serve.mjs:21-36` | VERIFICADO | Borrar `Session` tras la restauración y avisar que revisen usuarios |
+| B-2 | Restaurar una copia revive las sesiones abiertas y los usuarios/PIN de esa fecha (p. ej. un vendedor ya desactivado) | `scripts/serve.mjs:21-36` | **CORREGIDO 2026-11-26** (`closeAllSessions` en `serve.mjs` y `restoreOffline`, con prueba; aviso de usuarios en la pantalla) | Borrar `Session` tras la restauración y avisar que revisen usuarios |
 | B-3 | Se puede saber si un usuario existe (429 solo si existe y está bloqueado); el último usuario queda en `localStorage` | `auth.service.ts:76-79`; `features/auth/AuthScreens.tsx:12,20` | VERIFICADO | Misma respuesta y tiempo en ambos casos |
 | B-4 | `change-pin` no cuenta los PIN actuales fallidos (solo el límite 10/min) | `auth.service.ts:121-123` | VERIFICADO | Mismo contador/bloqueo que el login |
 | B-5 | Un `.xlsx` manipulado (zip bomb) se descomprime entero en memoria antes de validar filas (solo ADMIN) | `imports/xlsx-io.ts:64-82` | SOSPECHA | Rechazar si el tamaño descomprimido declarado supera p. ej. 50 MB |

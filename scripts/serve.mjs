@@ -7,6 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const RESTART_EXIT_CODE = 75;
@@ -56,6 +57,20 @@ function databasePath() {
   return isAbsolute(raw) ? raw : resolve(root, 'apps/api/prisma', raw);
 }
 
+/**
+ * A restored copy carries the sessions that were open on its date: they must not work again (same rule as
+ * apps/api/src/backups/offline-restore.ts, which does this for the command-line restore). Everyone signs in again.
+ */
+function closeAllSessions(file) {
+  const db = new DatabaseSync(file);
+  try {
+    const hasSessions = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Session'").get();
+    if (hasSessions) db.exec('DELETE FROM "Session"');
+  } finally {
+    db.close();
+  }
+}
+
 function applyPendingRestore() {
   const db = databasePath();
   const marker = resolve(db, '..', 'restore-pending.json');
@@ -69,6 +84,7 @@ function applyPendingRestore() {
   // SQLite's side files belong to the old database: remove them so states are not mixed.
   for (const extra of [`${db}-wal`, `${db}-shm`]) rmSync(extra, { force: true });
   copyFileSync(source, db);
+  closeAllSessions(db);
   rmSync(marker);
   const message = `[RESTAURAR] Base restaurada desde ${source}. Lo anterior quedó guardado en backups\\${safety}.`;
   console.log(message);
