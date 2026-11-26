@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { OPEN_ORDER_STATUSES } from '@maxi/shared';
 import { ClipboardIcon } from '../../components/Icons';
+import { Pager } from '../../components/Pager';
 import { formatDateTime, formatInt } from '../../lib/format';
 import { useOrders } from '../../lib/queries';
+import { usePageFor } from '../../lib/usePageFor';
 import type { OrderSummary } from '../../lib/types';
 import { CancelOrderDialog } from './OrderConfirmations';
 import { OrderDialog, type OrderTab } from './OrderDialog';
@@ -12,7 +14,8 @@ export function OrdersTab() {
   const [openOnly, setOpenOnly] = useState(true);
   const [selected, setSelected] = useState<{ id: string; tab?: OrderTab } | null>(null);
   const [cancelling, setCancelling] = useState<OrderSummary | null>(null);
-  const orders = useOrders(openOnly);
+  const [page, setPage] = usePageFor(String(openOnly));
+  const orders = useOrders(openOnly, page);
 
   return (
     <div className="space-y-4">
@@ -102,6 +105,7 @@ export function OrdersTab() {
               ))}
             </tbody>
           </table>
+          <Pager data={orders.data} onPage={setPage} />
         </div>
       )}
 

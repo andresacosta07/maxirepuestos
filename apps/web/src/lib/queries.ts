@@ -360,10 +360,12 @@ export const useSuggestions = (includeShortfall: boolean, enabled = true) =>
     queryFn: () => api.get<Suggestions>(`/replenishment/suggestions?includeShortfall=${includeShortfall}`),
   });
 
-export const useOrders = (openOnly: boolean) =>
+/** Pedidos de a 25, paginados (M-21: antes se mostraban máximo 50 y los más viejos desaparecían sin aviso). */
+export const useOrders = (openOnly: boolean, page: number) =>
   useQuery({
-    queryKey: ['orders', openOnly],
-    queryFn: () => api.get<Page<OrderSummary>>(`/purchase-orders?pageSize=50${openOnly ? '&open=true' : ''}`),
+    queryKey: ['orders', openOnly, page],
+    queryFn: () => api.get<Page<OrderSummary>>(`/purchase-orders?pageSize=25&page=${page}${openOnly ? '&open=true' : ''}`),
+    placeholderData: keepPreviousData,
   });
 
 export const useOrder = (id: string | null) =>
