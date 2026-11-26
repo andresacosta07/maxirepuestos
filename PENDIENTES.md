@@ -20,7 +20,6 @@
 - [ ] Menores: B-3 (saber si un usuario existe), B-5 (Excel inflado), B-6 (productos sin costo a $0), B-7 (`CORS_ORIGINS` en producción), B-9 (`?download` sin Zod).
 
 ### Integridad de los datos
-- [ ] **M-13** Un movimiento de entrada (IN) crea cuentas por pagar sin que esté documentado.
 - [ ] B-14 (base ocupada → error genérico), B-15 (importación no atómica), B-16 (retención de copias manuales), B-17 (revisión de triggers imprecisa), B-18 (reglas sin prueba).
 
 ### Uso diario
@@ -32,6 +31,7 @@
 
 ### Mantenimiento
 - [ ] **M-11 / M-12** La utilidad de una venta y la vista previa del cierre están calculadas fuera de `packages/shared`.
+- [ ] **M-13** (resto) Sacar de `applyMovement` la creación de la factura del proveedor (ya está documentada y avisada en pantalla).
 - [ ] **M-14** Tipos de las respuestas de la API copiados a mano en la web.
 - [ ] **M-18** Variables de entorno sin validar ni documentar (`THROTTLE_LIMIT`, `AUTH_THROTTLE_LIMIT`, `LOGO_PATH`…).
 - [ ] **B-1** Parches de dependencias de desarrollo (vitest 2.1.9, vite 6.x, @nestjs/cli 11.0.24, tsup 8.5.1).

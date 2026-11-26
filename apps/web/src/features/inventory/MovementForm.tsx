@@ -6,7 +6,7 @@ import { useRegisterMovement, type MovementInput } from '../../lib/queries';
 type MovementType = MovementInput['type'];
 
 const HINTS: Record<MovementType, string> = {
-  IN: 'Llegó mercancía (compra a proveedor, devolución).',
+  IN: 'Llegó mercancía (compra a proveedor, devolución). Si el producto tiene pedidos abiertos, la entrada se asigna al más antiguo y suma su valor a la factura del proveedor en Cuentas por pagar (valor estimado, al costo).',
   OUT: 'Salió mercancía (venta, uso en el taller).',
   ADJUST_IN: 'Corrección: había más de lo registrado.',
   ADJUST_OUT: 'Corrección: había menos de lo registrado (daño, pérdida).',
@@ -49,7 +49,10 @@ export function MovementForm({ productId, currentStock }: { productId: string; c
       {
         onSuccess: (result) => {
           const orders = result.receivedAgainst.map((r) => `${formatOrderCode(r.orderNumber)} (${ORDER_STATUS_LABELS[r.status].toLowerCase()})`).join(', ');
-          toast('success', orders ? `Entrada registrada y asignada al pedido ${orders}` : 'Movimiento registrado');
+          toast(
+            'success',
+            orders ? `Entrada registrada y asignada al pedido ${orders}. Su factura (valor estimado) quedó en Cuentas por pagar.` : 'Movimiento registrado',
+          );
           setQuantity('1');
           setReason(REASONS[type][0] ?? '');
         },
