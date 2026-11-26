@@ -208,3 +208,13 @@ describe('rule change schemas', () => {
     expect(applyRuleChangeSchema.safeParse({ ...body, expectedHash: 'a'.repeat(64) }).success).toBe(true);
   });
 });
+
+describe('precio antes del redondeo (B-21)', () => {
+  it('la pantalla de configuración muestra el paso «+ utilidad» con el valor exacto del motor, sin partir de un costo ya redondeado', () => {
+    // 100.333 × 1,19 = 119.396,27 (el costo con IVA guardado es 119.396) × 1,45 = 173.124,59 → 173.125; redondeado: 173.000.
+    const result = calculatePrice({ costGross: 100_333, discountPct: 0, ivaPct: 0.19, marginPct: 0.45, roundingRule: 'NEAREST_1000' });
+    expect(result.priceBeforeRounding).toBe(173_125);
+    expect(Math.round(result.costWithIva * 1.45)).toBe(173_124); // lo que calculaba antes la pantalla: un peso distinto
+    expect(result.salePrice).toBe(173_000);
+  });
+});

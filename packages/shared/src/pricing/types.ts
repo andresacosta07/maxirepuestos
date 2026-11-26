@@ -31,6 +31,8 @@ export interface PriceBreakdown {
   costNet: number;
   costWithIva: number;
   salePrice: number;
+  /** El precio con la utilidad ANTES del redondeo (en pesos), solo para explicar el cálculo en pantalla (B-21). */
+  priceBeforeRounding: number;
   profitAmount: number;
   /** Profit over the cost with VAT. */
   profitPct: number | null;

@@ -29,13 +29,15 @@ export function calculatePrice(input: CalculateInput): PriceBreakdown {
 
   const costNetRaw = costGross * (1 - discountPct);
   const costWithIvaRaw = costNetRaw * (1 + ivaPct);
-  const salePrice = roundPrice(costWithIvaRaw * (1 + marginPct), roundingRule);
+  const priceRaw = costWithIvaRaw * (1 + marginPct);
+  const salePrice = roundPrice(priceRaw, roundingRule);
   const profit = salePrice - costWithIvaRaw;
 
   return {
     costNet: Math.round(costNetRaw),
     costWithIva: Math.round(costWithIvaRaw),
     salePrice,
+    priceBeforeRounding: Math.round(priceRaw),
     profitAmount: Math.round(profit),
     profitPct: ratio(profit, costWithIvaRaw),
     profitPctOnSale: ratio(profit, salePrice),

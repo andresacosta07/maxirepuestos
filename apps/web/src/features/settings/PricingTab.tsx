@@ -37,7 +37,6 @@ function FormulaCard({ general }: { general: GeneralSettings }) {
     marginPct: general.marginPct,
     roundingRule: general.roundingRule,
   });
-  const withProfit = Math.round(result.costWithIva * (1 + general.marginPct));
   return (
     <section className="card p-5" data-tour="settings-formula">
       <h2 className="mb-1 flex items-center text-lg font-semibold">
@@ -54,7 +53,7 @@ function FormulaCard({ general }: { general: GeneralSettings }) {
           n={4}
           title={`+ Utilidad ${formatPct(general.marginPct)}`}
           detail="La del producto, la de su categoría o la general"
-          value={formatCop(withProfit)}
+          value={formatCop(result.priceBeforeRounding)}
         />
         <Step n={5} title="Redondeo" detail={ROUNDING_RULE_LABELS[general.roundingRule]} value={formatCop(result.salePrice)} />
       </ol>
