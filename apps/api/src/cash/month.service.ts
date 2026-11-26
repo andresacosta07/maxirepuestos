@@ -11,6 +11,8 @@ import {
   shareOut,
   type MonthCloseInput,
   type MonthFigures,
+  savedSaleProfit,
+  totalProfit,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
@@ -21,7 +23,7 @@ import { endOfDay, readSettings, startOfDay, type Db } from './cash-ledger';
 
 const groupOf = (month: string): string => `MONTH:${month}`;
 
-/** What the month earned and spent, from what is recorded (sales with the cost saved on each line, movements and bills paid). */
+/** Lo que el mes ganó y gastó, según lo registrado (ventas con el costo guardado en cada línea, movimientos y facturas pagadas). */
 async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
   const first = monthFirstDay(month);
   const last = monthLastDay(month);
@@ -34,18 +36,8 @@ async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
       lines: { select: { type: true, quantity: true, unitPrice: true, lineTotal: true, unitCost: true } },
     },
   });
-  let productsProfit = 0;
-  let usedParts = 0;
-  let laborShop = 0;
-  let commissions = 0;
-  for (const sale of sales) {
-    laborShop += sale.laborTotal - sale.mechanicTotal;
-    commissions += sale.commission;
-    for (const line of sale.lines) {
-      if (line.type === 'PRODUCT') productsProfit += (line.unitPrice - (line.unitCost ?? 0)) * line.quantity;
-      else if (line.type === 'USED_PART') usedParts += line.lineTotal;
-    }
-  }
+  // La utilidad de las ventas sale de packages/shared (la misma fórmula que la utilidad de cada venta).
+  const { productsProfit, usedParts, laborShop, commission: commissions } = totalProfit(sales.map(savedSaleProfit));
 
   const entries = await db.cashEntry.findMany({
     where: { voidedAt: null, day: { gte: first, lte: last }, type: { in: ['EXPENSE', 'LUNCH', 'FEE', 'BILL_PAYMENT', 'DISCREPANCY'] } },
@@ -63,27 +55,28 @@ async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
     expensesMisc: total((e) => e.type === 'EXPENSE'),
     expensesLunch: total((e) => e.type === 'LUNCH'),
     expensesFees: total((e) => e.type === 'FEE'),
-    // A supplier invoice is paid with the cost of what was sold, so it is not an expense of the month.
+    // Una factura de proveedor se paga con el costo de lo vendido, así que no es un gasto del mes.
     expensesBills: total((e) => e.type === 'BILL_PAYMENT' && kinds.get(e.payableId ?? '') !== 'SUPPLIER_INVOICE'),
     discrepancy: entries.filter((e) => e.type === 'DISCREPANCY').reduce((sum, e) => sum + e.amount, 0),
   };
 }
 
 /**
- * The day the month's payouts are booked on. Closed on its last day (that day is already counted and closed), they go to the FIRST
- * day of the next month: the money is taken out after the count, so the next day's opening balance already lacks it. Closed later, today.
+ * El día en que se registran los pagos del mes. Si se cierra su último día (ese día ya está contado y cerrado), van al PRIMER día
+ * del mes siguiente: la plata sale después del conteo, así que el saldo inicial del día siguiente ya no la tiene. Si se cierra
+ * después, van a hoy.
  */
 export function payoutDay(month: string, now: string = today()): string {
   const last = monthLastDay(month);
   return now > last ? now : addDays(last, 1);
 }
 
-/** Why a month cannot be closed (null = it can). */
+/** Por qué un mes no se puede cerrar (null = sí se puede). */
 async function closeBlock(db: Db, month: string, openingDate: string | null): Promise<string | null> {
   if (!openingDate) return 'Primero escribe los saldos iniciales en Cierre de caja';
   const last = monthLastDay(month);
   if (last < openingDate) return 'Ese mes es anterior al inicio de los libros';
-  // It can be closed from its LAST day on (once that day is closed), not only after the month is over.
+  // Se puede cerrar desde su ÚLTIMO día (una vez cerrado ese día), no solo cuando el mes ya terminó.
   if (today() < last) return `El mes se puede cerrar desde su último día (${last}), después de cerrar ese día`;
   const row = await db.monthClose.findUnique({ where: { month }, select: { status: true } });
   if (row?.status === 'CLOSED') return 'Ese mes ya está cerrado';
@@ -101,7 +94,7 @@ export class MonthService {
     private readonly actor: ActorService,
   ) {}
 
-  /** The month's profit, how it can be shared and whether it can be closed now. */
+  /** La utilidad del mes, cómo se puede repartir y si ya se puede cerrar. */
   async view(month: string) {
     const settings = await readSettings(this.prisma);
     const figures = await figuresOf(this.prisma, month);
@@ -116,7 +109,7 @@ export class MonthService {
       status: closed ? ('CLOSED' as const) : ('OPEN' as const),
       canClose: blockedReason === null,
       blockedReason,
-      /** The day the payouts would be booked on if it were closed now. */
+      /** El día en que quedarían los pagos si se cerrara ahora. */
       payoutDay: payoutDay(month),
       canReopen: closed !== null && lastClosed?.month === month,
       bonusMonth: isBonusMonth(month),
@@ -155,9 +148,9 @@ export class MonthService {
   }
 
   /**
-   * Closes the month (one transaction): recomputes the profit, leaves the investment in the business and pays out of the accounts
-   * that are chosen: the salesperson, the mechanic's bonus (June and December) and the owners (what is left). The payouts are
-   * movements of today, so the assets stay in line with what was paid.
+   * Cierra el mes (una transacción): recalcula la utilidad, deja la inversión en el negocio y paga desde las cuentas elegidas: al
+   * vendedor, la bonificación del mecánico (junio y diciembre) y a los dueños (lo que queda). Los pagos son movimientos de hoy,
+   * así el activo queda igual a lo que se pagó.
    */
   async close(month: string, input: MonthCloseInput, ip?: string) {
     const userId = await this.actor.getId();
@@ -258,7 +251,7 @@ export class MonthService {
     return this.view(month);
   }
 
-  /** Only the last closed month, by an administrator, with a reason. Its payouts are voided (their day must still be open). */
+  /** Solo el último mes cerrado, por un administrador y con motivo. Sus pagos se anulan (su día debe seguir abierto). */
   async reopen(month: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(() =>

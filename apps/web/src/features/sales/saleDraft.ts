@@ -1,13 +1,13 @@
-import { lineTotal, saleCreateSchema, saleTotals, type SaleChannel, type SaleLineType } from '@maxi/shared';
+import { lineTotal, saleCreateSchema, saleProfit, saleTotals, type SaleChannel, type SaleLineType } from '@maxi/shared';
 
-/** One line of the sale being built. PRODUCT lines remember the list price and the stock they were added with. */
+/** Una línea de la venta que se arma. Las líneas PRODUCT recuerdan el precio de lista y el stock con que se agregaron. */
 export interface DraftLine {
   key: string;
   type: SaleLineType;
   productId?: string;
-  /** What the person sees for a part ("MONROE G7312"). */
+  /** Lo que la persona ve de un repuesto («MONROE G7312»). */
   label: string;
-  /** Free text for used parts and labor. */
+  /** Texto libre para repuestos de segunda y mano de obra. */
   description: string;
   quantity: number;
   unitPrice: number;
@@ -30,9 +30,9 @@ export interface DraftCustomer {
 }
 
 export interface Draft {
-  /** Who gets the mechanic's half when there is labor. Empty = the default mechanic. */
+  /** Quién recibe la mitad del mecánico cuando hay mano de obra. Vacío = el mecánico predeterminado. */
   mechanicId: string;
-  /** Where it is sold. In Mercado Libre the marketplace keeps commission out of the (single, full) payment. */
+  /** Dónde se vende. En Mercado Libre el marketplace se queda la comisión del pago (único y completo). */
   channel: SaleChannel;
   commission: number;
   lines: DraftLine[];
@@ -53,7 +53,7 @@ export interface PartToAdd {
   stockOnHand: number;
 }
 
-/** Adds a part (or one more unit of it, never above the stock). A part with no stock is not added. */
+/** Agrega un repuesto (o una unidad más, nunca por encima del stock). Un repuesto sin stock no se agrega. */
 export function addProduct(lines: readonly DraftLine[], part: PartToAdd): DraftLine[] {
   if (part.stockOnHand <= 0) return [...lines];
   const existing = lines.find((l) => l.productId === part.id);
@@ -74,7 +74,7 @@ export function addProduct(lines: readonly DraftLine[], part: PartToAdd): DraftL
   ];
 }
 
-/** An empty used-part or labor line for the person to fill in. */
+/** Una línea vacía de repuesto de segunda o de mano de obra para que la persona la llene. */
 export function addManual(lines: readonly DraftLine[], type: Exclude<SaleLineType, 'PRODUCT'>): DraftLine[] {
   return [...lines, { key: nextKey(), type, label: '', description: '', quantity: 1, unitPrice: 0 }];
 }
@@ -83,12 +83,12 @@ export function updateLine(lines: readonly DraftLine[], key: string, patch: Part
   return lines.map((l) => (l.key === key ? { ...l, ...patch } : l));
 }
 
-/** Quantity × price (labor counts as one). */
+/** Cantidad × precio (la mano de obra cuenta como una). */
 export const lineTotalOf = (line: DraftLine): number => lineTotal(line);
 
 export const removeLine = (lines: readonly DraftLine[], key: string): DraftLine[] => lines.filter((l) => l.key !== key);
 
-/** Adds a payment for what is still owed (or the given amount), or merges it into the same account's payment. */
+/** Agrega un pago por lo que falta (o por el valor indicado), o lo suma al pago de la misma cuenta. */
 export function addPayment(payments: readonly DraftPayment[], accountId: string, amount: number): DraftPayment[] {
   if (amount <= 0) return [...payments];
   const existing = payments.find((p) => p.accountId === accountId);
@@ -103,12 +103,12 @@ export const removePayment = (payments: readonly DraftPayment[], key: string): D
 
 export function draftTotals(draft: Draft) {
   const totals = saleTotals(draft.lines);
-  // Mercado Libre pays the whole sale through the one account that was chosen.
+  // Mercado Libre paga toda la venta por la única cuenta elegida.
   const paid = draft.channel === 'MERCADO_LIBRE' ? (draft.payments.length > 0 ? totals.total : 0) : draft.payments.reduce((sum, p) => sum + p.amount, 0);
   return { ...totals, paid, balance: totals.total - paid };
 }
 
-/** The body the API expects (the API validates it again: the web only helps the person fix mistakes early). */
+/** El cuerpo que espera la API (la API lo vuelve a validar: la web solo ayuda a corregir errores antes). */
 export function toSaleInput(draft: Draft): Record<string, unknown> {
   return {
     lines: draft.lines.map((l) =>
@@ -129,7 +129,7 @@ export function toSaleInput(draft: Draft): Record<string, unknown> {
   };
 }
 
-/** Messages by field ("customerName", "payments", "lines"…), using the same rules as the API. Empty = ready to save. */
+/** Mensajes por campo («customerName», «payments», «lines»…) con las mismas reglas de la API. Vacío = lista para guardar. */
 export function draftErrors(draft: Draft): Record<string, string> {
   const result = saleCreateSchema.safeParse(toSaleInput(draft));
   if (result.success) return {};
@@ -141,12 +141,12 @@ export function draftErrors(draft: Draft): Record<string, string> {
   return errors;
 }
 
-/** Mercado Libre is paid in full by one account: this replaces whatever payments there were. */
+/** Mercado Libre se paga completo por una sola cuenta: esto reemplaza los pagos que hubiera. */
 export function payAllWith(payments: readonly DraftPayment[], accountId: string, total: number): DraftPayment[] {
   return total > 0 ? [{ key: payments[0]?.key ?? nextKey(), accountId, amount: total }] : [];
 }
 
-/** The real profit of a sale: what the parts earned (asked to the server per line), the used parts and the shop's half of the labor, minus the commission. */
+/** La utilidad real estimada de la venta: lo que ganan los repuestos (preguntado al servidor por línea), los repuestos de segunda y la mitad de la mano de obra del taller, menos la comisión. */
 export function realProfit(draft: Draft, partProfitByLine: Map<string, number | undefined>): number | null {
   let parts = 0;
   for (const line of draft.lines) {
@@ -157,5 +157,11 @@ export function realProfit(draft: Draft, partProfitByLine: Map<string, number | 
   }
   const totals = saleTotals(draft.lines);
   const usedParts = draft.lines.filter((l) => l.type === 'USED_PART').reduce((sum, l) => sum + lineTotal(l), 0);
-  return parts + usedParts + totals.shopLaborTotal - (draft.channel === 'MERCADO_LIBRE' ? draft.commission : 0);
+  // La misma fórmula que la utilidad real de la venta y el cierre de mes (packages/shared, saleProfit).
+  return saleProfit({
+    productsProfit: parts,
+    usedParts,
+    laborShop: totals.shopLaborTotal,
+    commission: draft.channel === 'MERCADO_LIBRE' ? draft.commission : 0,
+  }).real;
 }

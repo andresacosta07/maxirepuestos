@@ -135,6 +135,8 @@
 - **Corrección:** en la misma transacción, insertar un movimiento INITIAL por cada producto con stock > 0; abortar si la API responde.
 
 ### M-11 · La utilidad de una venta se calcula en tres sitios, ninguno en `shared` — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** `packages/shared/src/sales/profit.ts` (`saleProfit`, `savedSaleProfit`, `totalProfit`, con pruebas) es la fórmula única: la usan la utilidad real de cada venta, el cierre de mes y la estimación del vendedor. Las pruebas existentes de utilidad y cierre de mes dan los mismos resultados.
 - **Dónde:** `apps/api/src/sales/sales.service.ts:204-216`, `apps/api/src/cash/month.service.ts:41-47`, `apps/web/src/features/sales/saleDraft.ts:150-160`.
 - **Riesgo:** si cambia la regla (p. ej. cómo cuenta la comisión de Mercado Libre), la utilidad de la venta, la del mes y la estimada del vendedor dejan de coincidir sin que ninguna prueba lo detecte. Contradice «toda la lógica de cálculo vive en packages/shared».
 - **Corrección:** `saleProfit(...)` en `packages/shared/src/sales/` con prueba, usada en los tres sitios.

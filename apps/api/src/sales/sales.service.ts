@@ -18,6 +18,7 @@ import {
   type SaleListQuery,
   type SalePaymentCreateInput,
   type SaleVoidInput,
+  savedSaleProfit,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
 import { currentUser } from '../auth/request-context';
@@ -211,20 +212,8 @@ export class SalesService {
       },
     });
     if (!sale) throw new NotFoundException('Venta no encontrada');
-    const productsProfit = sale.lines.filter((l) => l.type === 'PRODUCT').reduce((sum, l) => sum + (l.unitPrice - (l.unitCost ?? 0)) * l.quantity, 0);
-    const usedParts = sale.lines.filter((l) => l.type === 'USED_PART').reduce((sum, l) => sum + l.lineTotal, 0);
-    const laborShop = sale.laborTotal - sale.mechanicTotal;
-    const gross = productsProfit + usedParts + laborShop;
-    return {
-      status: sale.status,
-      channel: sale.channel,
-      productsProfit,
-      usedParts,
-      laborShop,
-      commission: sale.commission,
-      gross,
-      real: gross - sale.commission,
-    };
+    // La fórmula vive en packages/shared (savedSaleProfit), la misma del cierre de mes y de la estimación del vendedor.
+    return { status: sale.status, channel: sale.channel, ...savedSaleProfit(sale) };
   }
 
   async read(id: string) {
