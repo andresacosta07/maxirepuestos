@@ -7,6 +7,7 @@ import { Dialog } from '../../components/Dialog';
 import { FiscalBookField } from '../../components/FiscalBookField';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
+import { refreshBusinessData } from '../../lib/refresh';
 import { textToFraction } from '../../lib/percent';
 import { useCatalogs } from '../../lib/queries';
 import type { Product } from '../../lib/types';
@@ -119,7 +120,7 @@ export function ProductFormDialog({ onClose, onCreated }: Props) {
       });
     },
     onSuccess: (product) => {
-      for (const key of ['products', 'catalogs', 'suggestions']) void client.invalidateQueries({ queryKey: [key] });
+      refreshBusinessData(client);
       toast('success', `Producto creado: ${product.sku}`);
       onClose();
       onCreated(product.id);

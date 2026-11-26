@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AccountKind, SaleChannel, SaleLineType, SaleStatus } from '@maxi/shared';
 import { api } from '../../lib/api';
+import { refreshBusinessData } from '../../lib/refresh';
 import type { Page } from '../../lib/types';
 import type { DraftLine } from './saleDraft';
 
@@ -45,10 +46,8 @@ export function useCreateSale() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: Record<string, unknown>) => api.postJson<SaleResult>('/sales', body),
-    // Selling takes stock: every list that shows it must refresh.
-    onSuccess: () => {
-      for (const key of ['seller-products', 'seller-product', 'products', 'product', 'movements']) void client.invalidateQueries({ queryKey: [key] });
-    },
+    // Vender cambia el stock, las ventas, la caja y el libro fiscal: se refresca todo lo del negocio.
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -168,13 +167,10 @@ export const useSales = (filters: SaleFilters) =>
 
 export const useSale = (id: string) => useQuery({ queryKey: ['sale', id], queryFn: () => api.get<SaleDetail>(`/sales/${id}`) });
 
-/** A payment or a void changes the sale, the history and (when voiding) the stock. */
+/** Un abono o una anulación cambian la venta, el historial, la caja y (al anular) el stock. */
 function useRefreshSales() {
   const client = useQueryClient();
-  return () => {
-    for (const key of ['sales', 'sale', 'seller-products', 'seller-product', 'products', 'product', 'movements'])
-      void client.invalidateQueries({ queryKey: [key] });
-  };
+  return () => refreshBusinessData(client);
 }
 
 export function useAddSalePayment() {

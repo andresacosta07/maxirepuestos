@@ -105,6 +105,8 @@
 - **Corrección:** compilar cuando el código sea más nuevo que `dist` (marca de versión) o documentar «actualizar = `npm run build` y luego `start.bat`» de forma visible.
 
 ### M-7 · Varias acciones no refrescan otras pantallas (incluido el cierre de caja) — VERIFICADO (invalidaciones) · impacto en el cierre: SOSPECHA
+
+> **Estado: CORREGIDO (2026-11-26).** `lib/refresh.ts`: una sola lista `BUSINESS_KEYS` y `refreshBusinessData`, usada por todas las acciones (inventario, pedidos, ventas, abonos, anulaciones, caja, cuentas por pagar). La caja se actualiza sola cada 30 s y al volver a la ventana, y se vuelve a pedir al presionar «Cerrar el día» / «Cerrar el mes». Prueba `refresh.test.ts`: toda consulta de la web debe estar en la lista del negocio o en la de configuración.
 - **Dónde:** `apps/web/src/features/sales/salesQueries.ts:44-53` (crear venta solo refresca stock y productos), `:172-178` (abonos/anulación), `apps/web/src/lib/queries.ts:77-81` (`refreshStockData`), `apps/web/src/main.tsx:19,24` (`staleTime 15 s`, `refetchOnWindowFocus: false`), `features/cash/cashQueries.ts:144-145` (sin recarga periódica).
 - **Evidencia:** vender no refresca `['sales']`, `['suggestions']` (número del menú Pedidos) ni `['cash']`; recibir un pedido crea una factura de proveedor en el servidor pero no refresca `['payables']` ni `['fiscal-book']`; editar producto/stock no refresca la consulta del vendedor.
 - **Riesgo:** listas y contadores desactualizados; en el cierre del día, si el vendedor sigue vendiendo en otro equipo, el dueño ve «diferencia 0» con datos viejos y el servidor guarda un descuadre que la pantalla no mostró.

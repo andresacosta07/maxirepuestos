@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AccountKind, PayableKind, PayableStatus, RecurringKind } from '@maxi/shared';
 import { api } from '../../lib/api';
+import { refreshBusinessData } from '../../lib/refresh';
 
 export interface PayableItem {
   id: string;
@@ -75,13 +76,10 @@ export const usePayableAlerts = (enabled: boolean) =>
 
 export const useRecurringBills = () => useQuery({ queryKey: ['payables', 'recurring'], queryFn: () => api.get<RecurringBillRow[]>('/payables/recurring') });
 
-/** Every change refreshes the bills and the cash screens (a payment moves the accounts). */
+/** Cada cambio refresca las facturas, la caja (un pago mueve las cuentas) y el libro fiscal (las compras). */
 export function usePayableActions() {
   const client = useQueryClient();
-  const done = () => {
-    void client.invalidateQueries({ queryKey: ['payables'] });
-    void client.invalidateQueries({ queryKey: ['cash'] });
-  };
+  const done = () => refreshBusinessData(client);
   return {
     create: useMutation({ mutationFn: (body: Record<string, unknown>) => api.postJson<PayableDetail>('/payables', body), onSuccess: done }),
     update: useMutation({

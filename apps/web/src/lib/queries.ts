@@ -1,6 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MANUAL_MOVEMENT_TYPES, RuleChange, StockStatus } from '@maxi/shared';
 import { api } from './api';
+import { refreshBusinessData } from './refresh';
 import type {
   Catalogs,
   ImportPreview,
@@ -73,13 +74,6 @@ function listParams(query: ProductQuery): string {
   return params.toString();
 }
 
-/** Everything that depends on stock, prices or orders must refresh together. */
-function refreshStockData(client: QueryClient): void {
-  for (const key of ['products', 'product', 'movements', 'price-history', 'suggestions', 'orders', 'order']) {
-    void client.invalidateQueries({ queryKey: [key] });
-  }
-}
-
 export const useProducts = (query: ProductQuery) =>
   useQuery({
     queryKey: ['products', query],
@@ -142,7 +136,7 @@ export function useRegisterMovement() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: MovementInput) => api.postJson<MovementResult>('/stock-movements', input),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -169,7 +163,7 @@ export function useUpdateProduct() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: ProductPatch }) => api.patchJson<Product>(`/products/${id}`, patch),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -181,8 +175,7 @@ export function useConfirmImport() {
     mutationFn: ({ file, updateStock }: { file: File; updateStock: boolean }) =>
       api.postFile<ImportResult>(`/imports/confirm?updateStock=${updateStock}`, file),
     onSuccess: () => {
-      refreshStockData(client);
-      void client.invalidateQueries({ queryKey: ['catalogs'] });
+      refreshBusinessData(client);
     },
   });
 }
@@ -195,8 +188,7 @@ export type CatalogKind = 'categories' | 'brands' | 'suppliers' | 'positions' | 
 export function useCatalogAction() {
   const client = useQueryClient();
   const done = () => {
-    void client.invalidateQueries({ queryKey: ['catalogs'] });
-    refreshStockData(client);
+    refreshBusinessData(client);
   };
   return {
     create: useMutation({
@@ -276,8 +268,7 @@ export function useApplyRule() {
     mutationFn: (change: RuleChange & { expectedHash: string }) => api.postJson<RuleApplyResult>('/pricing/rules/apply', change),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['rules'] });
-      void client.invalidateQueries({ queryKey: ['price-history'] });
-      refreshStockData(client);
+      refreshBusinessData(client);
     },
   });
 }
@@ -318,7 +309,7 @@ export function useApplyUseSettings() {
         marginPct: null,
         expectedHash,
       }),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -355,7 +346,7 @@ export function useApplyStockMin() {
       });
       return { count: r.updatedCount, targetRaisedCount: r.targetRaisedCount };
     },
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -387,7 +378,7 @@ export function useCreateOrder() {
   return useMutation({
     mutationFn: (input: { supplierId: string; lines: Array<{ productId: string; quantity: number }>; notes?: string }) =>
       api.postJson<OrderDetail>('/purchase-orders', input),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -403,7 +394,7 @@ export function useReceiveOrder() {
       lines: Array<{ lineId: string; quantity: number; closeRest?: boolean }>;
       extraLines?: Array<{ productId: string; quantity: number }>;
     }) => api.postJson<OrderDetail>(`/purchase-orders/${id}/receive`, { lines, extraLines }),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }
 
@@ -411,6 +402,6 @@ export function useCancelOrder() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.postJson<OrderDetail>(`/purchase-orders/${id}/cancel`, {}),
-    onSuccess: () => refreshStockData(client),
+    onSuccess: () => refreshBusinessData(client),
   });
 }

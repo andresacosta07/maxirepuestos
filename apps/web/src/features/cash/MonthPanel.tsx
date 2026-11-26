@@ -6,7 +6,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { MonthPicker } from '../../components/MonthPicker';
 import { useToast } from '../../components/Toast';
 import { Difference } from './CashCount';
-import { useCashActions, useCashMonth, useCashMonths, type ConfiguredOverview, type MonthView } from './cashQueries';
+import { useCashActions, useCashMonth, useCashMonths, useRefreshCash, type ConfiguredOverview, type MonthView } from './cashQueries';
 
 /** "2026-10" -> "octubre de 2026". */
 const monthName = (month: string): string =>
@@ -88,6 +88,7 @@ interface OwnerRow {
 /** The month's profit and how it is shared: the investment stays, the salesperson (the owner decides), the mechanic's bonus (June and December) and what is left for the owners. */
 function MonthBody({ view, accounts, overviewToday }: { view: MonthView; accounts: ConfiguredOverview['accounts']; overviewToday: string }) {
   const { closeMonth, reopenMonth } = useCashActions();
+  const refreshCash = useRefreshCash();
   const toast = useToast();
   const [seller, setSeller] = useState({ accountId: '', amount: '' });
   const [bonus, setBonus] = useState({ accountId: '', amount: '' });
@@ -332,7 +333,15 @@ function MonthBody({ view, accounts, overviewToday }: { view: MonthView; account
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)} disabled={!view.canClose || problems.length > 0}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                refreshCash();
+                setConfirming(true);
+              }}
+              disabled={!view.canClose || problems.length > 0}
+            >
               Cerrar el mes
             </button>
           )}

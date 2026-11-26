@@ -6,7 +6,7 @@ import { CashCount, Difference } from './CashCount';
 import { CashEntries } from './CashEntries';
 import { CashEntryDialog, type EntryKind } from './CashEntryDialog';
 import { autoOutByAccount, buildCountRows, followingDay, formatDay, previousDay } from './cashMath';
-import { useCashActions, useCashDay, type ConfiguredOverview, type DayView } from './cashQueries';
+import { useCashActions, useCashDay, useRefreshCash, type ConfiguredOverview, type DayView } from './cashQueries';
 
 type Tone = 'accent' | 'ok' | 'warn' | 'mechanic' | 'neutral';
 const TONES: Record<Tone, { chip: string; edge: string }> = {
@@ -43,6 +43,7 @@ const ENTRY_BUTTONS: Array<{ kind: EntryKind; label: string }> = [
 /** The close of one day. All numbers shown while the day is open are what the books expect; the server calculates them again when closing. */
 function DayBody({ view }: { view: DayView }) {
   const { closeDay, reopenDay } = useCashActions();
+  const refreshCash = useRefreshCash();
   const toast = useToast();
   const open = view.status === 'OPEN';
   const cash = view.accounts.find((a) => a.kind === 'CASH' && a.isActive);
@@ -301,7 +302,15 @@ function DayBody({ view }: { view: DayView }) {
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)} disabled={!view.canClose}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                refreshCash();
+                setConfirming(true);
+              }}
+              disabled={!view.canClose}
+            >
               Cerrar el día
             </button>
           )}

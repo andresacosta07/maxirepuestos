@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AccountKind, CashDayStatus, CashEntryType } from '@maxi/shared';
 import { api } from '../../lib/api';
+import { refreshBusinessData } from '../../lib/refresh';
 
 export interface CashAccount {
   id: string;
@@ -140,10 +141,17 @@ export interface CloseRow {
   reopenCount: number;
 }
 
-export const useCashOverview = () => useQuery({ queryKey: ['cash', 'overview'], queryFn: () => api.get<CashOverview>('/cash') });
+/**
+ * La caja se cuadra mientras el vendedor puede seguir vendiendo en otro equipo: sus pantallas se actualizan solas cada 30 s y al
+ * volver a la ventana, para no cuadrar contra números viejos (M-7 de AUDITORIA.md). El servidor igual recalcula al cerrar.
+ */
+const LIVE = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const;
+
+export const useCashOverview = () => useQuery({ queryKey: ['cash', 'overview'], queryFn: () => api.get<CashOverview>('/cash'), ...LIVE });
 export const useCashDay = (day: string | null) =>
-  useQuery({ queryKey: ['cash', 'day', day], queryFn: () => api.get<DayView>(`/cash/days/${day}`), enabled: day !== null });
-export const useCashMonth = (month: string) => useQuery({ queryKey: ['cash', 'month', month], queryFn: () => api.get<MonthView>(`/cash/months/${month}`) });
+  useQuery({ queryKey: ['cash', 'day', day], queryFn: () => api.get<DayView>(`/cash/days/${day}`), enabled: day !== null, ...LIVE });
+export const useCashMonth = (month: string) =>
+  useQuery({ queryKey: ['cash', 'month', month], queryFn: () => api.get<MonthView>(`/cash/months/${month}`), ...LIVE });
 export const useCashMonths = () => useQuery({ queryKey: ['cash', 'months'], queryFn: () => api.get<MonthRow[]>('/cash/months') });
 export const useCashCloses = () => useQuery({ queryKey: ['cash', 'closes'], queryFn: () => api.get<CloseRow[]>('/cash/closes') });
 
@@ -154,10 +162,16 @@ export interface CloseBody {
   refunds: Array<{ saleId: string; accountId: string }>;
 }
 
-/** Every change refreshes the close screens (overview, days and history). */
+/** Vuelve a pedir ya los números de la caja (antes de confirmar un cierre: que no se cuadre contra datos viejos). */
+export function useRefreshCash() {
+  const client = useQueryClient();
+  return () => void client.invalidateQueries({ queryKey: ['cash'] });
+}
+
+/** Cada cambio refresca la caja y lo que depende de ella (capacidad de pago en Cuentas por pagar, ventas devueltas…). */
 export function useCashActions() {
   const client = useQueryClient();
-  const done = () => void client.invalidateQueries({ queryKey: ['cash'] });
+  const done = () => refreshBusinessData(client);
   return {
     setup: useMutation({
       mutationFn: (body: { openingDate: string; lunchAmount: number; balances: Array<{ accountId: string; amount: number }> }) =>
