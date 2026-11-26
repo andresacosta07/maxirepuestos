@@ -150,7 +150,7 @@
 
 ### M-13 · Un movimiento de entrada (IN) del inventario crea cuentas por pagar: efecto oculto y dependencia circular — VERIFICADO
 
-> **Estado: DOCUMENTADO (2026-11-26).** Regla exacta en CLAUDE.md (solo las entradas IN asignadas a un pedido abierto crean o suman la factura estimada; ventas, anulaciones, ajustes e importación no). La pantalla de movimientos lo avisa en la ayuda de «Entrada» y en la confirmación. Queda para mantenimiento separar la orquestación fuera de `applyMovement`.
+> **Estado: CORREGIDO (2026-11-26).** Regla exacta en CLAUDE.md y aviso en la pantalla de movimientos. `applyMovement` ya solo mueve el stock; la asignación a pedidos y la factura estimada están en `purchasing/receive-goods.ts` (`receiveGoods`), que llaman explícitamente el movimiento manual IN y la recepción del pedido. Prueba nueva: un ADJUST_IN (como el de una anulación) no toca el pedido ni crea factura.
 - **Dónde:** `apps/api/src/inventory/stock.service.ts:96-99` → `purchasing/receipt-debt.ts` (crea/modifica un `Payable` «VALOR ESTIMADO»); inventory ↔ purchasing se importan mutuamente.
 - **Riesgo:** no está documentado en CLAUDE.md; cualquier cambio en `applyMovement` (que usan ventas, anulaciones e importación) puede alterar las cuentas por pagar sin que nadie lo espere.
 - **Corrección:** documentarlo ya; a medio plazo, que `applyMovement` solo mueva stock y que la asignación a pedidos y la deuda las orqueste quien lo llama.

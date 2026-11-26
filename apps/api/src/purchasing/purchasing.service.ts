@@ -21,6 +21,7 @@ import { StockService } from '../inventory/stock.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildOrderXlsx, orderFilename } from './order-xlsx';
 import { refreshOrderStatus } from './receipt';
+import { receiveGoods } from './receive-goods';
 
 type Tx = Prisma.TransactionClient;
 
@@ -273,7 +274,7 @@ export class PurchasingService {
     return this.read(this.prisma, id);
   }
 
-  /** Receives goods from the order screen: one IN movement per line, which also closes the order lines. */
+  /** Recibe mercancía desde la pantalla del pedido: un movimiento IN por línea, asignado a ESTE pedido (y su deuda con el proveedor). */
   async receive(id: string, input: PurchaseOrderReceiveInput, ip?: string) {
     const userId = await this.actor.getId();
     return guarded(() =>
@@ -291,7 +292,7 @@ export class PurchasingService {
         for (const item of input.lines) {
           const line = order.lines.find((l) => l.id === item.lineId);
           if (!line) throw new UnprocessableEntityException('Una de las líneas no pertenece a este pedido');
-          // Whatever arrives goes to the stock (also more than ordered: the extra is just stock).
+          // Lo que llega va al stock (también lo que pasa de lo pedido: lo de más es solo stock).
           if (item.quantity > 0) {
             await this.stock.applyMovement(tx, {
               productId: line.productId,
@@ -302,11 +303,12 @@ export class PurchasingService {
               referenceType: 'PURCHASE_ORDER',
               referenceId: id,
             });
+            await receiveGoods(tx, { productId: line.productId, quantity: item.quantity, userId, onlyOrderId: id });
           }
-          // The supplier will not send the rest: nothing more is pending on this line.
+          // El proveedor no enviará el resto: esta línea ya no tiene nada pendiente.
           if (item.closeRest) await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { isClosed: true } });
         }
-        // Products that arrived without being in the order: they join it already received.
+        // Productos que llegaron sin estar en el pedido: entran a él ya recibidos.
         for (const item of input.extraLines) {
           const product = await tx.product.findUnique({ where: { id: item.productId }, select: { isActive: true, costGross: true } });
           if (!product) throw new UnprocessableEntityException('Uno de los productos agregados no existe');
@@ -325,6 +327,7 @@ export class PurchasingService {
             referenceType: 'PURCHASE_ORDER',
             referenceId: id,
           });
+          await receiveGoods(tx, { productId: item.productId, quantity: item.quantity, userId, onlyOrderId: id });
         }
         await refreshOrderStatus(tx, id);
 
@@ -337,7 +340,7 @@ export class PurchasingService {
     );
   }
 
-  /** Cancels what has not arrived yet. Goods already received stay in stock. */
+  /** Cancela lo que no ha llegado. Lo ya recibido se queda en el stock. */
   async cancel(id: string, ip?: string) {
     const userId = await this.actor.getId();
     return guarded(() =>

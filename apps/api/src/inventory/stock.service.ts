@@ -6,8 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { dayRange } from '../common/day-range';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyReceipt, type ReceiptMatch } from '../purchasing/receipt';
-import { recordReceiptDebt } from '../purchasing/receipt-debt';
+import { receiveGoods } from '../purchasing/receive-goods';
 import { serializeMovement } from './product-serializer';
 
 type Tx = Prisma.TransactionClient;
@@ -42,7 +41,7 @@ export const MOVEMENT_SELECT = {
 
 type MovementRow = Prisma.StockMovementGetPayload<{ select: typeof MOVEMENT_SELECT }>;
 
-/** The kardex. `stock_on_hand` only changes here, together with its movement, in one transaction. */
+/** El kardex. `stock_on_hand` solo cambia aquí, junto con su movimiento, en una transacción. */
 @Injectable()
 export class StockService {
   constructor(
@@ -52,11 +51,11 @@ export class StockService {
   ) {}
 
   /**
-   * Must run inside a transaction. Validates BEFORE writing so the user gets a clear message.
-   * An IN movement is matched against the product's open purchase orders (
-eceipts).
+   * Debe correr dentro de una transacción. Valida ANTES de escribir para que la persona reciba un mensaje claro.
+   * SOLO mueve el stock (M-13 de AUDITORIA.md): asignar una entrada a los pedidos y crear la deuda con el proveedor lo hace,
+   * explícitamente, quien registra la mercancía que llegó (`receiveGoods`).
    */
-  async applyMovement(tx: Tx, args: MovementArgs): Promise<{ movement: MovementRow; receipts: ReceiptMatch[] }> {
+  async applyMovement(tx: Tx, args: MovementArgs): Promise<{ movement: MovementRow }> {
     const product = await tx.product.findUnique({ where: { id: args.productId }, select: { stockOnHand: true } });
     if (!product) throw new NotFoundException('Producto no encontrado');
 
@@ -68,7 +67,7 @@ eceipts).
       throw error;
     }
 
-    // Optimistic lock: only update if nobody changed the stock since we read it.
+    // Bloqueo optimista: solo se actualiza si nadie cambió el stock desde que se leyó.
     const updated = await tx.product.updateMany({
       where: { id: args.productId, stockOnHand: product.stockOnHand },
       data: { stockOnHand: result.stockAfter },
@@ -93,11 +92,7 @@ eceipts).
       select: MOVEMENT_SELECT,
     });
 
-    const fromOrder = args.referenceType === 'PURCHASE_ORDER' ? args.referenceId : undefined;
-    const receipts = args.type === 'IN' ? await applyReceipt(tx, args.productId, args.quantity, fromOrder) : [];
-    // What arrived against an order is owed to the supplier: its bill is made (or increased) automatically.
-    await recordReceiptDebt(tx, args.productId, args.userId, receipts);
-    return { movement, receipts };
+    return { movement };
   }
 
   /**
@@ -128,7 +123,9 @@ eceipts).
     const userId = await this.actor.getId();
     return guarded(() =>
       this.prisma.$transaction(async (tx) => {
-        const { movement, receipts } = await this.applyMovement(tx, { ...input, userId });
+        const { movement } = await this.applyMovement(tx, { ...input, userId });
+        // Una entrada manual de mercancía se asigna a los pedidos abiertos y crea (o suma) la factura estimada del proveedor.
+        const receipts = input.type === 'IN' ? await receiveGoods(tx, { productId: input.productId, quantity: input.quantity, userId }) : [];
         for (const r of receipts) {
           await this.audit.log(
             {
@@ -153,7 +150,7 @@ eceipts).
           },
           tx,
         );
-        // receivedAgainst tells the user which purchase orders this entry was assigned to.
+        // receivedAgainst le dice a la persona a qué pedidos se asignó esta entrada.
         return {
           ...serializeMovement(movement),
           receivedAgainst: receipts.map((r) => ({ orderNumber: r.orderNumber, quantity: r.quantity, status: r.orderStatus })),

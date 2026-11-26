@@ -103,4 +103,13 @@ describe('al recibir un pedido se crea la factura por pagar', () => {
     assert.equal((await app.request('POST', `/purchase-orders/${cancelled.id}/cancel`, {})).status, 200);
     assert.equal((await bills()).filter((b) => b.purchaseOrderId === cancelled.id).length, 0);
   });
+
+  it('un ajuste de entrada (como el que hace anular una venta) solo suma stock: no se asigna al pedido ni crea factura (M-13)', async () => {
+    const o = await order(2);
+    assert.equal((await move(app, productId, 'ADJUST_IN', 5)).status, 201);
+    const read = await app.request<{ status: string; lines: Array<{ quantityReceived: number }> }>('GET', `/purchase-orders/${o.id}`);
+    assert.deepEqual({ status: read.body.status, received: read.body.lines[0]?.quantityReceived }, { status: 'ORDERED', received: 0 });
+    assert.equal((await bills()).filter((b) => b.purchaseOrderId === o.id).length, 0);
+    assert.equal((await app.request('POST', `/purchase-orders/${o.id}/cancel`, {})).status, 200);
+  });
 });
