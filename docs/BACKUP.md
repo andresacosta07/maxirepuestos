@@ -15,7 +15,7 @@ Cómo está protegida la información (sin que tengas que hacer nada):
 - Cada cambio se guarda en el disco al confirmarse (modo WAL + escritura completa): un corte de luz no daña el archivo ni pierde una venta ya registrada.
 - Todo lo que cambia el stock, el dinero o los precios ocurre en una sola transacción: o se guarda completo o no se guarda nada.
 - El kardex, la auditoría y el historial de precios no se pueden borrar ni editar (reglas en la base de datos); las ventas y facturas no se borran, se anulan.
-- Cada copia manual se revisa apenas se crea.
+- Cada copia, manual o automática, se revisa apenas se crea; si la automática sale mal, se borra, no se borra ninguna copia vieja y la tarea programada queda marcada con error.
 
 ## Hacer un backup ahora (por comandos)
 ```powershell
