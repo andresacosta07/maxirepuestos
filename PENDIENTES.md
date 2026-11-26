@@ -27,7 +27,8 @@
 ## 3. Siguientes fases del proyecto
 
 - [x] Base limpia para producción (2026-11-26, `scripts/reset-for-production.mjs`; copia previa `backups/maxirepuestos-2026-11-26T20-15-05-915.db`). Se conservaron usuarios, listas, mecánico, cuentas y configuración de precios y caja.
-- [ ] 30 de noviembre: cargar el Excel real del inventario (los proveedores deben existir antes; la importación no los crea), crear las facturas fijas (arriendo, energía, agua) y escribir los saldos iniciales de cada cuenta con fecha de inicio 1 de diciembre.
+- [ ] 30 de noviembre: cargar el Excel real del inventario (los proveedores deben existir antes; la importación no los crea), crear las facturas fijas (arriendo, energía, agua).
+- [ ] 1 de diciembre en la mañana: en «Cierre de caja», saldos iniciales reales con fecha de inicio 01/12/2026 (la app no acepta una fecha futura, por eso no se hace el 30).
 
 ## 4. Al final (cuando estén el inventario real y los pendientes de la auditoría)
 
