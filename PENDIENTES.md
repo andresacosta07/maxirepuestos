@@ -19,7 +19,6 @@
 > Seguridad, integridad de datos y uso diario: TERMINADOS (2026-11-26). Queda solo mantenimiento.
 
 ### Mantenimiento
-- [ ] **M-12** La vista previa del cierre del día se calcula en la web aparte de la API (M-11, la utilidad, ya está en `packages/shared`).
 - [ ] **M-13** (resto) Sacar de `applyMovement` la creación de la factura del proveedor (ya está documentada y avisada en pantalla).
 - [ ] **M-14** Tipos de las respuestas de la API copiados a mano en la web.
 - [ ] B-19 a B-32: duplicaciones pequeñas, accesibilidad menor, documentación desactualizada, código sin uso (8 exportaciones de `packages/shared`).

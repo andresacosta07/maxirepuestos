@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import {
   addDays,
   bogotaDay,
+  closingEntries,
   daysBetween,
   expectedBalance,
   isSaturday,
@@ -23,7 +24,7 @@ type Settings = Awaited<ReturnType<typeof readSettings>>;
 
 export const today = (): string => bogotaDay(new Date());
 
-/** Why a day cannot be closed (null = it can). */
+/** Por qué un día no se puede cerrar (null = sí se puede). */
 async function closeBlock(db: Db, settings: Settings, day: string): Promise<string | null> {
   if (!settings.openingDate) return 'Primero escribe los saldos iniciales';
   if (day < settings.openingDate) return 'Ese día es anterior al inicio de los libros';
@@ -37,17 +38,17 @@ async function closeBlock(db: Db, settings: Settings, day: string): Promise<stri
   return null;
 }
 
-/** A day can take movements while it is inside the books, not in the future and not closed. */
+/** Un día recibe movimientos mientras esté dentro de los libros, no sea futuro y no esté cerrado. */
 /**
- * A day of a CLOSED month cannot be reopened: its figures are part of the month's saved profit and payouts. The month is reopened
- * first (then the day). Returns the reason, or null.
+ * Un día de un mes CERRADO no se puede reabrir: sus cifras son parte de la utilidad y los pagos guardados del mes. Primero se
+ * reabre el mes (y después el día). Devuelve el motivo, o null.
  */
 export async function closedMonthOf(db: Db, day: string): Promise<string | null> {
   const month = await db.monthClose.findUnique({ where: { month: day.slice(0, 7) }, select: { status: true } });
   return month?.status === 'CLOSED' ? `El ${day} es de un mes ya cerrado (${day.slice(0, 7)}): reabre primero el cierre de ese mes` : null;
 }
 
-/** `latest`: the last day that may be used (today; the month close may use tomorrow when it is closed on the month's last day). */
+/** `latest`: el último día que se puede usar (hoy; el cierre de mes puede usar mañana cuando se cierra el último día del mes). */
 export async function assertEditableDay(db: Db, settings: Settings, day: string, latest: string = today()): Promise<void> {
   if (!settings.openingDate) throw new UnprocessableEntityException('Primero escribe los saldos iniciales');
   if (day < settings.openingDate) throw new UnprocessableEntityException('Ese día es anterior al inicio de los libros');
@@ -64,9 +65,9 @@ export class CashService {
     private readonly actor: ActorService,
   ) {}
 
-  // ---------- Setup ----------
+  // ---------- Saldos iniciales ----------
 
-  /** The books start: the day and what each account holds. Only while nothing has been recorded yet. */
+  /** El inicio de los libros: el día y lo que tiene cada cuenta. Solo mientras no se haya registrado nada. */
   async setup(input: CashSetupInput, ip?: string) {
     const userId = await this.actor.getId();
     if (input.openingDate > today()) throw new UnprocessableEntityException('La fecha de inicio no puede ser futura');
@@ -103,9 +104,9 @@ export class CashService {
     return this.overview();
   }
 
-  // ---------- Reading ----------
+  // ---------- Consulta ----------
 
-  /** The screen's start: what the books say now, the descuadre acumulado and which days still need closing. */
+  /** El inicio de la pantalla: lo que dicen los libros ahora, el descuadre acumulado y qué días falta cerrar. */
   async overview() {
     const settings = await readSettings(this.prisma);
     const accounts = await this.prisma.paymentAccount.findMany({ orderBy: { sortOrder: 'asc' }, select: { id: true, name: true, kind: true, isActive: true } });
@@ -165,7 +166,7 @@ export class CashService {
     }));
   }
 
-  /** Everything the close screen needs for one day (open: what the books say; closed: the saved snapshot). */
+  /** Todo lo que la pantalla de cierre necesita de un día (abierto: lo que dicen los libros; cerrado: la foto guardada). */
   async dayView(day: string) {
     const settings = await readSettings(this.prisma);
     const row = await this.prisma.cashDay.findUnique({
@@ -228,7 +229,7 @@ export class CashService {
       lunchAmount: settings.lunchAmount,
       canClose: blockedReason === null,
       blockedReason,
-      // Only the last closed day can be reopened (a correction goes backwards one day at a time).
+      // Solo se puede reabrir el último día cerrado (una corrección va hacia atrás de a un día).
       canReopen: status === 'CLOSED' && lastClosed?.day === day && (await closedMonthOf(this.prisma, day)) === null,
       reopenBlockedByMonth: status === 'CLOSED' ? await closedMonthOf(this.prisma, day) : null,
       accounts: rows,
@@ -246,7 +247,7 @@ export class CashService {
       })),
       sales: work.sales,
       marketplaceFees: await marketplaceFeesOfDay(this.prisma, day),
-      // Pending only while the day is open: once closed, they are in the entries.
+      // Pendientes solo mientras el día está abierto: ya cerrado, están en los movimientos.
       mechanics: status === 'OPEN' ? work.mechanics : [],
       refunds: status === 'OPEN' ? work.refunds : [],
       receivable: { count: receivable._count, balance: (receivable._sum.total ?? 0) - (receivable._sum.paidTotal ?? 0) },
@@ -262,14 +263,14 @@ export class CashService {
     };
   }
 
-  // ---------- Movements typed by hand ----------
+  // ---------- Movimientos escritos a mano ----------
 
   async createEntry(input: CashEntryCreateInput, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(() =>
       this.prisma.$transaction(async (tx) => {
         await assertEditableDay(tx, await readSettings(tx), input.day);
-        // A gasto always comes out of the cash.
+        // Un gasto siempre sale del efectivo.
         const account =
           input.type === 'EXPENSE'
             ? await tx.paymentAccount.findFirst({ where: { kind: 'CASH', isActive: true }, select: { id: true } })
@@ -298,7 +299,7 @@ export class CashService {
     return this.dayView(input.day);
   }
 
-  /** Money moved between two accounts (e.g. Mercado Libre → Cuenta Juan, or cash deposited): two legs that net to zero. */
+  /** Plata que pasa de una cuenta a otra (p. ej. Mercado Libre → Cuenta Juan, o efectivo consignado): dos patas que suman cero. */
   async createTransfer(input: CashTransferInput, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(() =>
@@ -325,7 +326,7 @@ export class CashService {
     return this.dayView(input.day);
   }
 
-  /** Undoes a movement typed by hand (both legs of a transfer). The record stays, marked as voided. */
+  /** Deshace un movimiento escrito a mano (las dos patas de una transferencia). El registro queda, marcado como anulado. */
   async voidEntry(id: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
     const day = await guarded(() =>
@@ -347,11 +348,12 @@ export class CashService {
     return this.dayView(day);
   }
 
-  // ---------- Closing and reopening ----------
+  // ---------- Cierre y reapertura ----------
 
   /**
-   * Closes the day (one transaction): makes the automatic movements (the mechanic's pay, lunch, refunds), compares what the books
-   * expect with what was counted, records each difference as a discrepancy so the books equal the count, and saves the snapshot.
+   * Cierra el día (una transacción): hace los movimientos automáticos (pago al mecánico, almuerzo, devoluciones), compara lo que
+   * esperan los libros con lo contado, guarda cada diferencia como descuadre para que los libros queden iguales a lo contado y
+   * guarda la foto.
    */
   async closeDay(day: string, input: CashCloseInput, ip?: string) {
     const userId = await this.actor.getId();
@@ -378,36 +380,21 @@ export class CashService {
           if ([...given.values()].some((accountId) => active.get(accountId) !== true))
             throw new UnprocessableEntityException('Alguna cuenta de las devoluciones no existe o está desactivada');
 
-          const auto: Prisma.CashEntryCreateManyInput[] = [];
+          // Los movimientos del cierre salen de packages/shared (closingEntries): la misma lista con la que la pantalla calcula el
+          // «esperado» antes de cerrar.
           const base = { day, source: 'CLOSE', createdById: userId };
-          for (const m of work.mechanics) {
-            auto.push({
-              ...base,
-              type: 'MECHANIC_PAY',
-              accountId: cash.id,
-              amount: -m.amount,
-              mechanicId: m.mechanicId,
-              note: `Pago a ${m.name} (${m.salesCount} ${m.salesCount === 1 ? 'venta' : 'ventas'} con mano de obra)`,
-            });
-          }
-          if (settings.lunchAmount > 0) {
-            if (input.lunchSeller) auto.push({ ...base, type: 'LUNCH', accountId: cash.id, amount: -settings.lunchAmount, note: 'Almuerzo del vendedor' });
-            if (input.lunchMechanic)
-              auto.push({ ...base, type: 'LUNCH', accountId: cash.id, amount: -settings.lunchAmount, note: 'Almuerzo del mecánico (sábado)' });
-          }
-          for (const refund of work.refunds) {
-            auto.push({
-              ...base,
-              type: 'REFUND',
-              accountId: given.get(refund.saleId) as string,
-              amount: -refund.amount,
-              saleId: refund.saleId,
-              note: `Devolución al cliente de ${refund.code}`,
-            });
-          }
+          const auto = closingEntries({
+            day,
+            cashAccountId: cash.id,
+            lunchAmount: settings.lunchAmount,
+            lunchSeller: input.lunchSeller,
+            lunchMechanic: input.lunchMechanic,
+            mechanics: work.mechanics,
+            refunds: work.refunds.map((refund) => ({ ...refund, accountId: given.get(refund.saleId) as string })),
+          }).map((entry): Prisma.CashEntryCreateManyInput => ({ ...base, ...entry }));
           if (auto.length > 0) await tx.cashEntry.createMany({ data: auto });
 
-          // The day's other movements (typed by hand + the automatic ones just made), per account.
+          // Los demás movimientos del día (los escritos a mano + los automáticos recién hechos), por cuenta.
           const entries = await tx.cashEntry.findMany({ where: { day, voidedAt: null }, select: { accountId: true, amount: true } });
           const otherIn = new Map<string, number>();
           const out = new Map<string, number>();
@@ -464,7 +451,7 @@ export class CashService {
     return this.dayView(day);
   }
 
-  /** Only the last closed day can be reopened. What closing made (pay, lunch, refunds, discrepancy) is voided and made again when it is closed. */
+  /** Solo se puede reabrir el último día cerrado. Lo que hizo el cierre (pago, almuerzo, devoluciones, descuadre) se anula y se vuelve a hacer al cerrar. */
   async reopenDay(day: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
     await guarded(() =>

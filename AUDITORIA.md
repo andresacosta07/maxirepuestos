@@ -142,6 +142,8 @@
 - **Corrección:** `saleProfit(...)` en `packages/shared/src/sales/` con prueba, usada en los tres sitios.
 
 ### M-12 · La vista previa del cierre del día repite la lógica de la API — VERIFICADO
+
+> **Estado: CORREGIDO (2026-11-26).** `packages/shared/src/cash/closing.ts` (`closingEntries`, `closingOutByAccount`, con pruebas) arma los movimientos del cierre (pago al mecánico, almuerzos, devoluciones). La API los guarda con esa lista y la pantalla calcula con ella el «esperado» antes de cerrar.
 - **Dónde:** `apps/web/src/features/cash/cashMath.ts:12-25` vs `apps/api/src/cash/cash.service.ts:381-407`; la API además no usa `discrepancyOf`/`lunchCount` de shared (`:393-397`, `:434`).
 - **Riesgo:** un cambio en almuerzos o pago al mecánico haría que la pantalla muestre un «esperado» distinto del que guarda el servidor (descuadres fantasma).
 - **Corrección:** `closingEntries(...)` en shared, usada por API y web.
