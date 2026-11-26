@@ -1,6 +1,6 @@
 // Crea una copia consistente de la base SQLite con VACUUM INTO (segura aunque la app esté en uso).
 // Uso: node --env-file=.env scripts/backup.mjs
-import { mkdirSync, readdirSync, statSync, unlinkSync, existsSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { resolve, join, isAbsolute, basename } from 'node:path';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
@@ -74,4 +74,31 @@ console.log(`Backup creado y revisado: ${target} (${(statSync(target).size / 102
 for (const old of autoBackupsToDelete(readdirSync(backupDir), KEEP_LAST, basename(target))) {
   unlinkSync(join(backupDir, old));
   console.log(`Backup antiguo eliminado: ${old}`);
+}
+
+/**
+ * Copia a la NUBE (opcional): si BACKUP_CLOUD_DIR apunta a una carpeta sincronizada (p. ej. Google Drive para escritorio), deja
+ * allí la copia recién revisada y conserva en la nube las mismas BACKUP_KEEP copias automáticas más recientes. Solo la base de
+ * datos: el .env (la llave de los PIN) se guarda a mano una sola vez, nunca lo copia este script.
+ * La carpeta debe existir (si Drive no está abierto, no existe): en ese caso se avisa y el backup termina con error para que el
+ * Programador de tareas lo marque, pero la copia local ya quedó hecha.
+ */
+const cloudDir = process.env.BACKUP_CLOUD_DIR?.trim();
+if (cloudDir) {
+  if (!existsSync(cloudDir)) {
+    console.error(`ERROR: no se encontró la carpeta de la nube (${cloudDir}). ¿Está abierto Google Drive? La copia local sí quedó hecha.`);
+    process.exit(1);
+  }
+  const cloudTarget = join(cloudDir, basename(target));
+  copyFileSync(target, cloudTarget);
+  if (statSync(cloudTarget).size !== statSync(target).size) {
+    rmSync(cloudTarget, { force: true });
+    console.error('ERROR: la copia en la nube quedó incompleta y se borró. La copia local sí quedó hecha.');
+    process.exit(1);
+  }
+  console.log(`Copia subida a la nube: ${cloudTarget}`);
+  for (const old of autoBackupsToDelete(readdirSync(cloudDir), KEEP_LAST, basename(cloudTarget))) {
+    unlinkSync(join(cloudDir, old));
+    console.log(`Copia antigua eliminada de la nube: ${old}`);
+  }
 }

@@ -31,8 +31,16 @@ BACKUP_DIR=D:\Respaldos\MaxiRepuestos
 ```
 Recomendación: guarda las copias en un disco DISTINTO al del equipo, o en una carpeta sincronizada.
 
+## Copia también en la nube (Google Drive)
+Con **Google Drive para escritorio** instalado y con la sesión iniciada, Drive aparece como una unidad del PC (p. ej. `G:\Mi unidad`). En `.env`:
+```
+BACKUP_CLOUD_DIR=G:\Mi unidad\Backups
+```
+Cada backup programado deja allí una copia (además de la local) y conserva en la nube las mismas `BACKUP_KEEP` copias automáticas. Si Drive no está abierto, la copia local se hace igual y la tarea queda marcada con error.
+El archivo `.env` (la llave de los PIN) **no** se sube solo: guarda una copia a mano, una sola vez, en un lugar privado (por ejemplo la misma carpeta de Drive). Para recuperar todo en otro PC: el programa desde GitHub + la última copia + el `.env` (ver DESPLIEGUE.md §7).
+
 ## Agendar un backup diario (Programador de tareas de Windows)
-Lo más simple: `powershell -ExecutionPolicy Bypass -File scripts\schedule-backup.ps1` (agrega `-At 08:00pm` para cambiar la hora y `-Remove` para quitarlo).
+Lo más simple: `powershell -ExecutionPolicy Bypass -File scripts\schedule-backup.ps1` (agrega `-At 08:00pm` para cambiar la hora, `-Days Monday,Tuesday,Wednesday,Thursday,Friday,Saturday` para elegir los días y `-Remove` para quitarlo).
 O a mano, ejecutando una sola vez en PowerShell:
 ```powershell
 $accion = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-ExecutionPolicy Bypass -File `"C:\Users\andre\Documents\Desarrollos\App_Maxirepuesto\scripts\backup.ps1`""

@@ -46,6 +46,7 @@ const envSchema = z.object({
   AUTH_THROTTLE_LIMIT: wholeNumber(1, 1_000_000, 'un número entero desde 1 (intentos de acceso por minuto por dirección)'),
   WEB_DIST: optionalText,
   BACKUP_DIR: optionalText,
+  BACKUP_CLOUD_DIR: optionalText,
   LOGO_PATH: optionalText,
 });
 export type Env = z.infer<typeof envSchema>;
