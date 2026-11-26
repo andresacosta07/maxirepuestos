@@ -100,7 +100,7 @@ Solo tiene sentido cuando existan usuarios y contraseñas. Requiere un servidor 
 | `AUTH_SECRET` | Secreto que protege los PIN y las sesiones. Lo crea `start.bat` la primera vez. **No lo cambies ni lo compartas; guárdalo con tus copias.** Si cambia, nadie entra con su PIN (ver la emergencia en BACKUP.md). |
 | `PORT` | Puerto de la app (por defecto 3000). |
 | `DATABASE_URL` | Ruta de la base de datos SQLite. |
-| `CORS_ORIGINS` | Orígenes permitidos (solo hace falta en desarrollo: `http://localhost:5173`). |
+| `CORS_ORIGINS` | Orígenes EXTRA que pueden usar la API con la sesión. **Déjalo vacío**: la web y la API comparten dirección y `npm run dev` usa un proxy. |
 | `BACKUP_DIR` / `BACKUP_KEEP` | Carpeta de los backups y cuántas copias automáticas conservar (entero desde 1; 30 por defecto o si el valor no es válido). |
 | `WEB_DIST` | Carpeta de la web compilada (por defecto `apps/web/dist`). |
 | `TZ` | Zona horaria (`America/Bogota`). |
