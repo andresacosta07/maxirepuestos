@@ -34,6 +34,17 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    // B-23: reglas con tipos solo para lo que atrapa errores reales: una promesa sin `await` (p. ej. una escritura dentro de una
+    // transacción que termina antes de tiempo) o una función async donde se espera una normal.
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.ts'],
+    ignores: ['**/*.config.ts', 'apps/api/prisma/**', 'apps/api/test/**'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
+    },
+  },
+  {
     // Scripts, seed y herramientas de línea de comandos muestran su resultado por consola.
     files: ['scripts/**', 'apps/api/prisma/seed.ts', 'apps/api/src/main.ts', 'apps/api/src/cli/**'],
     rules: { 'no-console': 'off' },
