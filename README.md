@@ -27,7 +27,7 @@ npm run dev            # API en http://localhost:3000 y web en http://localhost:
 
 Para detenerla: `Ctrl+C` en esa terminal.
 
-**Uso diario (producción, un solo puerto):** doble clic en `scripts\start.bat` y abre la dirección que muestra. Guía completa en [Docs/DESPLIEGUE.md](Docs/DESPLIEGUE.md).
+**Uso diario (producción, un solo puerto):** doble clic en `scripts\start.bat` y abre la dirección que muestra. Guía completa en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ## Comandos
 
@@ -59,14 +59,16 @@ Las reglas de negocio (stock, precios, pedidos) viven en `packages/shared` y en 
 
 ## Documentación
 
-- [Docs/IMPORTACION.md](Docs/IMPORTACION.md) — cómo cargar productos desde Excel.
-- [Docs/DESPLIEGUE.md](Docs/DESPLIEGUE.md) — instalarla en el PC del taller, abrirla desde otros equipos y desde casa, actualizar.
-- [Docs/BACKUP.md](Docs/BACKUP.md) — respaldos, agendarlos y restaurar.
+- [docs/IMPORTACION.md](docs/IMPORTACION.md) — cómo cargar productos desde Excel.
+- [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) — instalarla en el PC del taller, abrirla desde otros equipos y desde casa, actualizar.
+- [docs/BACKUP.md](docs/BACKUP.md) — respaldos, agendarlos y restaurar.
 - [CLAUDE.md](CLAUDE.md) — reglas de dominio, convenciones, seguridad y decisiones.
 
 ## Seguridad (importante)
 
-Cada persona entra con su **usuario y un PIN** de 4 a 6 números. Hay dos roles: **Administrador** (todo) y **Vendedor** (solo Ventas). Los PIN se guardan cifrados con un secreto del servidor (`AUTH_SECRET` en `.env`, que se genera solo), tras 5 intentos fallidos el usuario se bloquea 10 minutos, y toda acción queda firmada en la auditoría.
+Cada persona entra con su **usuario y un PIN** de 4 a 6 números. Hay dos roles: **Administrador** (todo) y **Vendedor** (solo Ventas). Los PIN se guardan cifrados con un secreto del servidor (`AUTH_SECRET` en `.env`, que se genera solo), tras 5 intentos fallidos el usuario se bloquea 10 minutos (30 y 60 si se repite), y toda acción queda firmada en la auditoría.
+
+**La sesión** dura 12 horas y se renueva sola mientras la persona usa la app (clic, teclado, rueda del mouse o toque): se cierra tras 12 horas **sin usarla**, aunque la pestaña quede abierta. También se cierra al instante con «Cerrar sesión», al cambiar o restablecer el PIN, o si un administrador desactiva al usuario o le cambia el rol.
 
 La primera vez que se abre la app pide crear al **primer administrador** (hazlo justo al instalar). Los demás usuarios los crea ese administrador en Configuración › Usuarios.
 
@@ -74,13 +76,13 @@ Aunque ya hay inicio de sesión, un PIN corto es una protección modesta: úsala
 
 ## Estado del proyecto
 
-Hecho y aprobado por el dueño (2026-11-24): base y datos, motor de precios con una sola regla, inventario (API y web), importación de Excel, reabastecimiento y pedidos, configuración y listas, historial global. Arranque de producción (un solo puerto, `start.bat`, backup agendado) y pruebas automáticas de la API y de la web: hechos, pendientes de aprobación.
+**En producción desde el 2026-11-26** (arranque oficial con datos reales el 1 de diciembre). Todas las fases están hechas y aprobadas por el dueño: inventario, precios, importación de Excel, pedidos, usuarios con PIN y roles, ventas (con comprobante y Mercado Libre), cierre de caja diario y de mes, cuentas por pagar, libro fiscal y el **Tablero** (valor de la mercancía, ventas, más vendidos y qué pedir).
 
-Usuarios con PIN y roles (administrador y vendedor): hecho, pendiente de aprobación.
+Instalación del PC del taller completa: arranque automático, copia de seguridad de lunes a sábado a las 4:50 pm (en el PC y en Google Drive), acceso por la red local y por Tailscale. El código está en GitHub (privado), un cambio por corrección.
 
-Ventas fase 4A (armar y registrar la venta: repuestos, repuestos de segunda y mano de obra 50/50, pagos por cuenta y crédito): hecha y aprobada. Fase 4B (historial con búsqueda, abonos a crédito y anulación por el administrador): hecha y aprobada. Fase 4C (comprobante de venta con vista previa, PDF opcional que no se guarda y envío por WhatsApp): hecha y aprobada. Fase 5 (cierre de caja diario con descuadre acumulado, ventas por Mercado Libre con comisión, cuentas por pagar con capacidad de pago y cierre de mes con el reparto de la utilidad): hecha; el dueño la prueba completa al final.
+Forma de trabajo: cada cambio se prueba primero en el **ambiente de pruebas** (`qa\iniciar-pruebas.bat`, puerto 3100, con datos inventados) y solo con la aprobación del dueño pasa a producción.
 
-Pendiente, en orden:
+Pendiente:
 
-1. Carga del Excel real de inventario (al final, con los proveedores ya creados).
-2. Git y GitHub (cuando la app esté finalizada).
+1. 30 de noviembre: cargar el Excel real del inventario y crear las facturas fijas. 1 de diciembre en la mañana: saldos iniciales de la caja.
+2. Mantenimiento menor (ordenar código, accesibilidad) y traducir al español los comentarios viejos del código: ver [PENDIENTES.md](PENDIENTES.md).
