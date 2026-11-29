@@ -33,13 +33,13 @@ interface Item {
 }
 
 const ITEMS: readonly Item[] = [
-  { route: 'tablero', label: 'Tablero', Icon: ChartIcon, roles: ['ADMIN'] },
   { route: 'inventario', label: 'Inventario', Icon: BoxIcon, roles: ['ADMIN'] },
   { route: 'pedidos', label: 'Pedidos', Icon: TruckIcon, roles: ['ADMIN'], tour: 'nav-orders' },
   { route: 'historial', label: 'Historial', Icon: HistoryIcon, roles: ['ADMIN'] },
   { route: 'ventas', label: 'Ventas', Icon: TagIcon, roles: ['ADMIN', 'VENDEDOR'] },
   { route: 'caja', label: 'Cierre de caja', Icon: CashIcon, roles: ['ADMIN'] },
   { route: 'pagos', label: 'Cuentas por pagar', Icon: ClipboardIcon, roles: ['ADMIN'] },
+  { route: 'tablero', label: 'Tablero', Icon: ChartIcon, roles: ['ADMIN'] },
   { route: 'libro', label: 'Libro fiscal', Icon: BookIcon, roles: ['ADMIN'] },
   { route: 'configuracion', label: 'Configuración', Icon: SettingsIcon, roles: ['ADMIN'] },
 ];

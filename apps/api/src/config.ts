@@ -48,6 +48,8 @@ const envSchema = z.object({
   BACKUP_DIR: optionalText,
   BACKUP_CLOUD_DIR: optionalText,
   LOGO_PATH: optionalText,
+  /** qa = ambiente de PRUEBAS (copia con datos inventados): la web lo avisa en todas las pantallas. Vacío = producción. */
+  APP_ENV: z.preprocess(blank, z.enum(['production', 'qa'], { message: 'debe ser production o qa' }).optional()),
 });
 export type Env = z.infer<typeof envSchema>;
 

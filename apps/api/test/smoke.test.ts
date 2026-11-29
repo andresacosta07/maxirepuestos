@@ -12,8 +12,10 @@ describe('la API arranca con una base de datos limpia', () => {
   });
 
   it('responde al health check', async () => {
-    const res = await app.request('GET', '/health');
+    const res = await app.request<{ environment: string }>('GET', '/health');
     assert.equal(res.status, 200);
+    // Sin APP_ENV=qa es producción: la web NO muestra el aviso de ambiente de pruebas.
+    assert.equal(res.body.environment, 'production');
   });
 
   it('las migraciones dejan las posiciones y lados por defecto', async () => {

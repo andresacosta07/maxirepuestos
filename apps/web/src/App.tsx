@@ -41,14 +41,23 @@ const SCREENS: Partial<Record<Route, { tourKey: string; steps: readonly TourStep
 
 const HEALTH_POLL_MS = 10_000;
 
-/** Checks the API now and then, so the badge recovers if the API starts late or restarts. */
-function useApiStatus(): ApiState {
+/**
+ * Revisa la API cada tanto (el indicador se recupera si la API arranca tarde o se reinicia). También dice si es el ambiente de
+ * PRUEBAS (APP_ENV=qa en el .env de esa copia), para avisarlo en todas las pantallas.
+ */
+function useApiStatus(): { state: ApiState; qa: boolean } {
   const [state, setState] = useState<ApiState>('cargando');
+  const [qa, setQa] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const check = () => {
       fetch('/api/health')
-        .then((res) => !cancelled && setState(res.ok ? 'conectada' : 'error'))
+        .then(async (res) => {
+          if (cancelled) return;
+          setState(res.ok ? 'conectada' : 'error');
+          const body = (await res.json().catch(() => null)) as { environment?: string } | null;
+          if (!cancelled) setQa(body?.environment === 'qa');
+        })
         .catch(() => !cancelled && setState('error'));
     };
     check();
@@ -58,7 +67,7 @@ function useApiStatus(): ApiState {
       clearInterval(timer);
     };
   }, []);
-  return state;
+  return { state, qa };
 }
 
 function readFlag(key: string): boolean {
@@ -78,7 +87,7 @@ function saveFlag(key: string): void {
 }
 
 export function App() {
-  const api = useApiStatus();
+  const { state: api, qa } = useApiStatus();
   const { role } = useUser();
   const isAdmin = role === 'ADMIN';
   const requestedRoute = useRoute();
@@ -101,8 +110,8 @@ export function App() {
   const tourSteps = screen?.steps ?? [];
 
   useEffect(() => {
-    document.title = `Maxi Repuestos · ${ROUTE_TITLES[route]}`;
-  }, [route]);
+    document.title = `${qa ? '[PRUEBAS] ' : ''}Maxi Repuestos · ${ROUTE_TITLES[route]}`;
+  }, [route, qa]);
 
   useEffect(() => {
     if (!isAdmin && requestedRoute !== 'ventas') window.location.hash = routeHref('ventas');
@@ -128,6 +137,16 @@ export function App() {
       >
         Saltar al contenido
       </a>
+
+      {/* Ambiente de PRUEBAS: aviso fijo en todas las pantallas (no empuja el contenido), para no cargar datos reales aquí. */}
+      {qa && (
+        <p
+          role="note"
+          className="pointer-events-none fixed left-1/2 top-2 z-[70] -translate-x-1/2 rounded-full border border-warn/40 bg-warn-soft px-4 py-1 text-xs font-bold uppercase tracking-wide text-warn shadow-pop backdrop-blur"
+        >
+          Ambiente de pruebas · los datos no son reales
+        </p>
+      )}
 
       <Sidebar route={route} pending={pending} bills={bills} api={api} />
 

@@ -8,6 +8,7 @@ export class HealthController {
   @Get()
   check() {
     // Explicit whitelist of fields: never return internals.
-    return { status: 'ok', app: APP_NAME, time: new Date().toISOString() };
+    // environment: «qa» en el ambiente de pruebas (la web muestra el aviso); cualquier otro valor es producción.
+    return { status: 'ok', app: APP_NAME, environment: process.env.APP_ENV === 'qa' ? 'qa' : 'production', time: new Date().toISOString() };
   }
 }

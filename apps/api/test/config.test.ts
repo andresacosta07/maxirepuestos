@@ -34,6 +34,7 @@ describe('variables del .env validadas al arrancar (M-18)', () => {
       ['CORS_ORIGINS', 'localhost:5173'],
       ['DATABASE_URL', '../data/maxirepuestos.db'],
       ['AUTH_SECRET', 'corto'],
+      ['APP_ENV', 'pruebas'],
     ] as const) {
       const problems = problemsOf({ [name]: value });
       assert.ok(

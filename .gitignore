@@ -34,3 +34,5 @@ docs/~$*
 .claude/settings.local.json
 .vscode/
 .playwright-mcp/
+# Ambiente de pruebas (QA): copia de la base con datos inventados y su compilación aparte.
+/qa/
