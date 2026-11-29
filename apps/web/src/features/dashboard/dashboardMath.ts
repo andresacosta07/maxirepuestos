@@ -36,17 +36,6 @@ export function presetRange(id: PresetId, today: string): { from: string; to: st
   }
 }
 
-/** Pesos en corto para ejes y tarjetas chicas: «$ 950», «$ 25 mil», «$ 1,3 M», «$ 2,1 mil M». */
-export function compactCop(value: number): string {
-  const sign = value < 0 ? '-' : '';
-  const n = Math.abs(value);
-  const one = (x: number) => (Math.round(x * 10) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 });
-  if (n < 1_000) return `${sign}$ ${Math.round(n).toLocaleString('es-CO')}`;
-  if (n < 1_000_000) return `${sign}$ ${Math.round(n / 1_000).toLocaleString('es-CO')} mil`;
-  if (n < 1_000_000_000) return `${sign}$ ${one(n / 1_000_000)} M`;
-  return `${sign}$ ${one(n / 1_000_000_000)} mil M`;
-}
-
 /** Marcas del eje con números «redondos» (1, 2 o 5 × 10ⁿ) que cubren `max`. Sin datos: 0 y 1. */
 export function niceTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0, 1];

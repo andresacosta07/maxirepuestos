@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { formatCop, type Granularity, type SeriesPoint } from '@maxi/shared';
 import { formatInt } from '../../lib/format';
-import { compactCop, niceTicks, pointLabel } from './dashboardMath';
+import { niceTicks, pointLabel } from './dashboardMath';
 
 /**
  * Gráficos del tablero, hechos a mano en SVG/HTML (sin librerías). Reglas de la guía de visualización: barras de máximo 24 px
@@ -35,7 +35,8 @@ function columnPath(x: number, width: number, base: number, top: number): string
 
 const PLOT_HEIGHT = 220;
 const AXIS_BAND = 28;
-const LEFT = 64;
+// Espacio para los pesos completos del eje («$ 3.000.000»).
+const LEFT = 92;
 const RIGHT = 12;
 const TOP = 12;
 
@@ -132,7 +133,7 @@ export function SalesChart({ points, granularity }: { points: readonly SeriesPoi
               <g key={t}>
                 <line x1={LEFT} x2={width - RIGHT} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'var(--viz-axis)' : 'var(--viz-grid)'} strokeWidth={1} />
                 <text x={LEFT - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted text-[11px] tabular">
-                  {compactCop(t)}
+                  {formatCop(t)}
                 </text>
               </g>
             ))}

@@ -5,7 +5,7 @@ import { InfoTip } from '../../components/InfoTip';
 import { formatInt, formatPct } from '../../lib/format';
 import type { GlossaryKey } from '../../lib/glossary';
 import { RankedBars, SalesChart } from './charts';
-import { compactCop, coverageTone, deltaTone, longDate, paceLabel, pointLabel, type Tone } from './dashboardMath';
+import { coverageTone, deltaTone, longDate, paceLabel, pointLabel, type Tone } from './dashboardMath';
 
 const TONE_TEXT: Record<Tone, string> = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', muted: 'text-muted' };
 const TONE_BADGE: Record<Tone, string> = {
@@ -242,7 +242,7 @@ export function BestSellersSection({ data }: { data: Dashboard }) {
               valueLabel: formatCop(c.revenue),
               detail: (
                 <>
-                  {formatInt(c.units)} unid. · utilidad {compactCop(c.profit)} ·{' '}
+                  {formatInt(c.units)} unid. · utilidad {formatCop(c.profit)} ·{' '}
                   <span className="font-semibold text-text">
                     ★ {c.top.product.brand} {c.top.product.ref}
                   </span>{' '}
@@ -269,9 +269,9 @@ export function BestSellersSection({ data }: { data: Dashboard }) {
                 </div>
                 <div className="text-right text-sm">
                   <p className="tabular font-semibold">{formatInt(p.units)} unid.</p>
-                  <p className="tabular text-xs text-muted">{compactCop(p.revenue)}</p>
+                  <p className="tabular text-xs text-muted">{formatCop(p.revenue)} en ventas</p>
                   <p className={`tabular text-xs ${p.stock === 0 ? 'font-semibold text-danger' : 'text-muted'}`}>
-                    {p.stock === 0 ? 'Agotado' : `Stock ${formatInt(p.stock)}`}
+                    {p.stock === 0 ? 'Agotado' : `Stock hoy: ${formatInt(p.stock)}`}
                   </p>
                 </div>
               </li>

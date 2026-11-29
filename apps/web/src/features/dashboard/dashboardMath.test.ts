@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactCop, coverageTone, deltaTone, niceTicks, paceLabel, pointLabel, presetRange, rangeLabel } from './dashboardMath';
+import { coverageTone, deltaTone, niceTicks, paceLabel, pointLabel, presetRange, rangeLabel } from './dashboardMath';
 
 describe('rangos de fecha del tablero', () => {
   it('cada atajo cuenta hasta hoy (día de Bogotá)', () => {
@@ -15,18 +15,6 @@ describe('rangos de fecha del tablero', () => {
 });
 
 describe('números y etiquetas', () => {
-  it('pesos en corto', () => {
-    expect([0, 950, 25_000, 500_000, 1_250_000, 12_500_000, 2_100_000_000].map(compactCop)).toEqual([
-      '$ 0',
-      '$ 950',
-      '$ 25 mil',
-      '$ 500 mil',
-      '$ 1,3 M',
-      '$ 12,5 M',
-      '$ 2,1 mil M',
-    ]);
-  });
-
   it('el eje usa números redondos que cubren el máximo', () => {
     expect(niceTicks(0)).toEqual([0, 1]);
     expect(niceTicks(950_000)).toEqual([0, 500_000, 1_000_000]);
