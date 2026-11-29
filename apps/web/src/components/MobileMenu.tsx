@@ -20,7 +20,7 @@ export function MobileMenu({ onClose, top, bottom }: { onClose: () => void; top:
         aria-modal="true"
         aria-label="Menú"
         tabIndex={-1}
-        className="animate-slide-in absolute left-0 top-0 flex h-full w-72 max-w-[85%] flex-col justify-between border-r border-line bg-surface p-6 shadow-pop outline-none"
+        className="animate-slide-in absolute left-0 top-0 flex h-full w-72 max-w-[85%] flex-col justify-between gap-6 overflow-y-auto overscroll-contain border-r border-line bg-surface p-6 shadow-pop outline-none"
       >
         <div className="flex flex-col gap-8">
           <div className="flex items-center justify-between">

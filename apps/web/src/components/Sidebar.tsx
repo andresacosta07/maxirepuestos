@@ -286,9 +286,10 @@ export function Sidebar({ route, pending, bills, api }: SidebarProps) {
         onFocus={() => setHover(true)}
         onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setHover(false)}
         data-expanded={expanded}
-        className={`fixed inset-y-0 left-0 z-30 flex flex-col justify-between overflow-hidden border-r border-line bg-surface px-3 pb-4 pt-6 transition-[width,box-shadow] duration-300 ease-out ${expanded ? 'w-64' : 'w-[4.5rem]'} ${expanded && !pinned ? 'shadow-pop' : ''}`}
+        className={`fixed inset-y-0 left-0 z-30 flex flex-col justify-between gap-6 overflow-y-auto overflow-x-hidden overscroll-contain border-r border-line bg-surface px-3 pb-4 pt-6 [scrollbar-width:thin] transition-[width,box-shadow] [@media(max-height:820px)]:gap-3 [@media(max-height:820px)]:pt-4 duration-300 ease-out ${expanded ? 'w-64' : 'w-[4.5rem]'} ${expanded && !pinned ? 'shadow-pop' : ''}`}
       >
-        <div className="flex flex-col gap-8">
+        {/* En pantallas bajas el menú se compacta y, si aun así no cabe, tiene su propio scroll (antes «Cerrar sesión» quedaba oculto). */}
+        <div className="flex flex-col gap-8 [@media(max-height:820px)]:gap-4">
           {/* Same height as the toolbar buttons (h-10) so the logo lines up with them. */}
           <div className="flex h-10 items-center px-1">
             {expanded ? <Logo className="w-full" /> : <img src="/icono-sin-fondo.png" alt={APP_NAME} className="mx-auto h-9 w-9 object-contain" />}
