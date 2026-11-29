@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   changePinSchema,
   isEasyPin,
+  isRecentActivity,
+  USER_ACTIVE_WINDOW_MS,
   lockMinutesFor,
   loginSchema,
   newPinSchema,
@@ -79,5 +81,15 @@ describe('formularios', () => {
     expect(changePinSchema.safeParse({ currentPin: '4827', newPin: '9051' }).success).toBe(true);
     expect(changePinSchema.safeParse({ currentPin: '4827', newPin: '1111' }).success).toBe(false);
     expect(changePinSchema.safeParse({ newPin: '9051' }).success).toBe(false);
+  });
+});
+
+describe('actividad de la persona (renovar la sesión solo con uso real)', () => {
+  it('cuenta la actividad de los últimos 5 minutos', () => {
+    const now = 1_000_000_000;
+    expect(isRecentActivity(now - 60_000, now)).toBe(true);
+    expect(isRecentActivity(now - USER_ACTIVE_WINDOW_MS + 1, now)).toBe(true);
+    expect(isRecentActivity(now - USER_ACTIVE_WINDOW_MS, now)).toBe(false);
+    expect(isRecentActivity(now + 1_000, now)).toBe(false); // reloj raro: no cuenta
   });
 });

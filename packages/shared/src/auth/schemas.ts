@@ -87,3 +87,15 @@ export interface SessionUser {
   username: string;
   role: Role;
 }
+
+/**
+ * La web avisa con este encabezado que la persona usó la app (clic, teclado, rueda o toque) hace poco. Solo esas peticiones
+ * renuevan la sesión: las actualizaciones automáticas (caja cada 30 s, avisos de facturas) NO la mantienen viva, así la sesión
+ * se cierra tras 12 h SIN usar la app aunque quede una pestaña abierta (decisión del usuario 2026-11-29).
+ */
+export const USER_ACTIVE_HEADER = 'x-user-active';
+/** Cuánto dura «hace poco»: actividad en los últimos 5 minutos. */
+export const USER_ACTIVE_WINDOW_MS = 5 * 60_000;
+
+/** Si hubo actividad de la persona dentro de la ventana (función pura, con prueba). */
+export const isRecentActivity = (lastActivity: number, now: number): boolean => now - lastActivity >= 0 && now - lastActivity < USER_ACTIVE_WINDOW_MS;

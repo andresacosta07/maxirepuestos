@@ -20,6 +20,8 @@ export interface Client {
   upload: <T = any>(path: string, bytes: Uint8Array) => Promise<ApiResponse<T>>;
   /** Downloads a file (Excel exports) and returns its bytes. */
   download: (path: string) => Promise<{ status: number; contentType: string; disposition: string; headers: Headers; bytes: Uint8Array }>;
+  /** Un GET como lo hace la web SOLA (actualización automática): sin el aviso de que la persona está usando la app. */
+  background: (path: string) => Promise<ApiResponse>;
   /** Signs in; the cookie is kept for the next calls. */
   signIn: (username: string, pin: string) => Promise<ApiResponse>;
   /** The raw session cookie ("maxi_session=...") or null when signed out. */
@@ -117,10 +119,11 @@ async function seed(prisma: PrismaClient, withUsers: boolean): Promise<SeedIds> 
 function makeClient(baseUrl: string): Client {
   let cookie: string | null = null;
 
-  async function send<T>(method: string, path: string, init: { body?: string | Buffer; contentType?: string }): Promise<ApiResponse<T>> {
+  async function send<T>(method: string, path: string, init: { body?: string | Buffer; contentType?: string; idle?: boolean }): Promise<ApiResponse<T>> {
     const headers: Record<string, string> = {};
     if (init.contentType) headers['Content-Type'] = init.contentType;
     if (cookie) headers.Cookie = cookie;
+    if (!init.idle) headers['X-User-Active'] = '1'; // como una persona usando la app (ver USER_ACTIVE_HEADER)
     const response = await fetch(`${baseUrl}${path}`, { method, headers, body: init.body });
 
     // Keep (or drop) the session cookie the server sends back.
@@ -145,6 +148,7 @@ function makeClient(baseUrl: string): Client {
         bytes: new Uint8Array(await response.arrayBuffer()),
       };
     },
+    background: (path) => send('GET', path, { idle: true }),
     signIn: (username, pin) => client.request('POST', '/auth/login', { username, pin }),
     get cookie() {
       return cookie;

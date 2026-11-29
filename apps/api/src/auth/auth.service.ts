@@ -138,8 +138,12 @@ export class AuthService {
     await this.audit.log({ entity: 'User', entityId: user.id, action: 'LOGOUT', userId: user.id, ip });
   }
 
-  /** La persona con sesión para el valor de una cookie, o null (sin cookie, desconocida, vencida o usuario desactivado). */
-  async authenticate(token: string | null): Promise<SessionUser | null> {
+  /**
+   * La persona con sesión para el valor de una cookie, o null (sin cookie, desconocida, vencida o usuario desactivado).
+   * Con el uso, la sesión se renueva por otras SESSION_HOURS (como máximo una vez por minuto): `renewed` avisa para renovar
+   * también la cookie del navegador, así la sesión solo se cierra tras 12 h SIN usar la app (antes vencía 12 h después de entrar).
+   */
+  async authenticate(token: string | null, userActive: boolean): Promise<{ user: SessionUser; renewed: boolean } | null> {
     if (!token) return null;
     const session = await this.prisma.session.findUnique({ where: { tokenHash: hashToken(token) }, include: { user: true } });
     if (!session) return null;
@@ -149,10 +153,12 @@ export class AuthService {
       await this.prisma.session.deleteMany({ where: { id: session.id } });
       return null;
     }
-    if (now.getTime() - session.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
+    // Solo renueva cuando la PERSONA usó la app hace poco (la web lo avisa): las actualizaciones automáticas no la mantienen viva.
+    const renewed = userActive && now.getTime() - session.lastSeenAt.getTime() > TOUCH_EVERY_MS;
+    if (renewed) {
       await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now, expiresAt: new Date(now.getTime() + SESSION_MS) } });
     }
-    return toSessionUser(session.user);
+    return { user: toSessionUser(session.user), renewed };
   }
 
   /** La persona cambia su propio PIN: pide el actual y se cierran todas sus OTRAS sesiones. */

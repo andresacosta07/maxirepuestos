@@ -92,6 +92,38 @@ describe('inicio de sesión con PIN', () => {
       assert.doesNotMatch(cookie, /Secure/i, 'en http (red local) Secure impediría que la cookie funcione');
     });
 
+    it('con el uso, la sesión se renueva 12 h también en el navegador (solo se cierra tras 12 h SIN usar la app)', async () => {
+      const client = app.newClient();
+      await client.signIn(ADMIN.username, ADMIN.pin);
+      const sessionCookie = (res: { headers: Headers }) => res.headers.getSetCookie().find((c) => c.startsWith('maxi_session='));
+      // Recién entrado: usar la app no reenvía la cookie (se renueva como máximo una vez por minuto).
+      assert.equal(sessionCookie(await client.request('GET', '/auth/me')), undefined);
+
+      // Pasan unos minutos sin usarla: al volver, el servidor y el navegador reciben otras 12 h.
+      const tokenHash = (await app.prisma.session.findFirstOrThrow({ orderBy: { createdAt: 'desc' } })).tokenHash;
+      const twoMinutesAgo = new Date(Date.now() - 2 * 60_000);
+      await app.prisma.session.update({
+        where: { tokenHash },
+        data: { lastSeenAt: twoMinutesAgo, expiresAt: new Date(twoMinutesAgo.getTime() + 12 * 3600_000) },
+      });
+      const res = await client.request('GET', '/auth/me');
+      assert.equal(res.status, 200);
+      assert.match(sessionCookie(res) ?? '', /Max-Age=43200/, 'la cookie del navegador también dura otras 12 h');
+      const renewed = await app.prisma.session.findUniqueOrThrow({ where: { tokenHash } });
+      assert.ok(renewed.expiresAt.getTime() > Date.now() + 12 * 3600_000 - 60_000, 'el servidor también la extendió 12 h');
+
+      // Una pestaña olvidada que se actualiza sola NO renueva la sesión (sin uso real se cierra a las 12 h).
+      await app.prisma.session.update({
+        where: { tokenHash },
+        data: { lastSeenAt: twoMinutesAgo, expiresAt: new Date(twoMinutesAgo.getTime() + 12 * 3600_000) },
+      });
+      const idle = await client.background('/auth/me');
+      assert.equal(idle.status, 200);
+      assert.equal(sessionCookie(idle), undefined);
+      const untouched = await app.prisma.session.findUniqueOrThrow({ where: { tokenHash } });
+      assert.equal(untouched.expiresAt.getTime(), twoMinutesAgo.getTime() + 12 * 3600_000, 'el servidor no la extendió');
+    });
+
     it('la respuesta nunca incluye el PIN ni su hash', async () => {
       const res = await app.newClient().signIn(ADMIN.username, ADMIN.pin);
       const text = JSON.stringify(res.body);

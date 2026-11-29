@@ -1,9 +1,9 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Role } from '@maxi/shared';
-import type { Request } from 'express';
-import { AuthService } from './auth.service';
-import { SESSION_COOKIE, readCookie } from './cookies';
+import { USER_ACTIVE_HEADER, type Role } from '@maxi/shared';
+import type { Request, Response } from 'express';
+import { AuthService, SESSION_MS } from './auth.service';
+import { SESSION_COOKIE, readCookie, sessionCookieOptions } from './cookies';
 import { PUBLIC_KEY, ROLES_KEY } from './decorators';
 import { setCurrentUser } from './request-context';
 
@@ -23,8 +23,12 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const user = await this.auth.authenticate(readCookie(request.headers.cookie, SESSION_COOKIE));
-    if (!user) throw new UnauthorizedException('Inicia sesión para continuar');
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    const session = await this.auth.authenticate(token, request.headers[USER_ACTIVE_HEADER] === '1');
+    if (!session || !token) throw new UnauthorizedException('Inicia sesión para continuar');
+    const { user } = session;
+    // El servidor renovó la sesión: el navegador también recibe otras 12 h (si no, borraba la cookie 12 h después de entrar).
+    if (session.renewed) context.switchToHttp().getResponse<Response>().cookie(SESSION_COOKIE, token, sessionCookieOptions(request, SESSION_MS));
     setCurrentUser(user);
 
     const allowed = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, targets) ?? ['ADMIN'];

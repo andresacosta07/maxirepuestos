@@ -1,3 +1,5 @@
+import { activityHeaders } from './activity';
+
 /** Error with a message already written for the user (Spanish). */
 export class ApiError extends Error {
   constructor(
@@ -35,7 +37,8 @@ async function toApiError(res: Response): Promise<ApiError> {
 async function send(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, init);
+    // Si la persona usó la app hace poco, se avisa para renovar la sesión (las actualizaciones automáticas no la renuevan).
+    res = await fetch(`/api${path}`, { ...init, headers: { ...activityHeaders(), ...(init?.headers as Record<string, string> | undefined) } });
   } catch {
     throw new ApiError('No hay conexión con el servidor. Revisa que la API esté encendida.', 0);
   }
