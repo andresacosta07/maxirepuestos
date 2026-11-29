@@ -29,6 +29,8 @@ export const BUSINESS_KEYS = [
   'cash',
   'payables',
   'fiscal-book',
+  // Tablero (se recalcula con cualquier venta, movimiento o cambio de precio)
+  'dashboard',
 ] as const;
 
 /**

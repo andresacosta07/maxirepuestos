@@ -36,6 +36,11 @@
   --elev-pop: 0 12px 40px -8px rgb(22 26 44 / 0.28);
   --body-glow-a: rgb(17 52 195 / 0.07);
   --body-glow-b: rgb(248 50 63 / 0.05);
+  /* Gráficos (tablero): colores validados contra la superficie (contraste y daltonismo). */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-grid: #e7e9f0;
+  --viz-axis: #c2c6d3;
 }
 
 [data-theme='dark'] {
@@ -63,6 +68,10 @@
   --elev-pop: 0 12px 40px -8px rgb(0 0 0 / 0.7);
   --body-glow-a: rgb(17 52 195 / 0.14);
   --body-glow-b: rgb(248 50 63 / 0.07);
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-grid: #262b3a;
+  --viz-axis: #474d61;
 }
 
 @theme inline {
@@ -85,6 +94,10 @@
   --color-danger-soft: var(--danger-soft);
   --color-brand-red: #f8323f;
   --color-brand-blue: #1134c3;
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-grid: var(--viz-grid);
+  --color-viz-axis: var(--viz-axis);
 
   /*
    * Fonts are bundled with the app (no external downloads, works offline on the LAN).

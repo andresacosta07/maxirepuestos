@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuditModule } from './audit/audit.module';
 import { CashModule } from './cash/cash.module';
 import { CatalogsModule } from './catalogs/catalogs.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { HealthController } from './health.controller';
 import { ImportsModule } from './imports/imports.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -34,6 +35,7 @@ import { SalesModule } from './sales/sales.module';
     PayablesModule,
     BackupsModule,
     FiscalModule,
+    DashboardModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

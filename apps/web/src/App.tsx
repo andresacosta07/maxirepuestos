@@ -6,13 +6,14 @@ import { AccountActions, ApiStatus, Logo, NavLinks, Sidebar, type ApiState } fro
 import { Tour } from './components/Tour';
 import { PAYABLES_TOUR } from './features/payables/tourSteps';
 import { CASH_TOUR } from './features/cash/tourSteps';
+import { DASHBOARD_TOUR } from './features/dashboard/tourSteps';
 import { HISTORY_TOUR, INVENTORY_TOUR, ORDERS_TOUR, SETTINGS_TOUR } from './features/inventory/tourSteps';
 import { usePayableAlerts } from './features/payables/payablesQueries';
 import { SALES_TOUR } from './features/sales/tourSteps';
 import { useUser } from './lib/auth';
 import { lazyPage } from './lib/newVersion';
 import { useSuggestions } from './lib/queries';
-import { routeHref, useRoute, type Route } from './lib/route';
+import { ROUTE_TITLES, routeHref, useRoute, type Route } from './lib/route';
 import type { TourStep } from './components/Tour';
 
 // Each screen is loaded when it is opened: the first load downloads far less (a salesperson never downloads the administrator's screens).
@@ -22,11 +23,13 @@ const InventoryPage = lazyPage(() => import('./features/inventory/InventoryPage'
 const HistoryPage = lazyPage(() => import('./features/history/HistoryPage').then((m) => ({ default: m.HistoryPage })));
 const OrdersPage = lazyPage(() => import('./features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const SalesPage = lazyPage(() => import('./features/sales/SalesPage').then((m) => ({ default: m.SalesPage })));
+const DashboardPage = lazyPage(() => import('./features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const FiscalBookPage = lazyPage(() => import('./features/fiscal/FiscalBookPage').then((m) => ({ default: m.FiscalBookPage })));
 const SettingsPage = lazyPage(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 /** Each screen has its own guide, offered automatically the first time it is opened . */
 const SCREENS: Partial<Record<Route, { tourKey: string; steps: readonly TourStep[] }>> = {
+  tablero: { tourKey: 'maxi.tour.dashboard.done', steps: DASHBOARD_TOUR },
   inventario: { tourKey: 'maxi.tour.done', steps: INVENTORY_TOUR },
   pedidos: { tourKey: 'maxi.tour.orders.done', steps: ORDERS_TOUR },
   historial: { tourKey: 'maxi.tour.history.done', steps: HISTORY_TOUR },
@@ -98,6 +101,10 @@ export function App() {
   const tourSteps = screen?.steps ?? [];
 
   useEffect(() => {
+    document.title = `Maxi Repuestos · ${ROUTE_TITLES[route]}`;
+  }, [route]);
+
+  useEffect(() => {
     if (!isAdmin && requestedRoute !== 'ventas') window.location.hash = routeHref('ventas');
   }, [isAdmin, requestedRoute]);
 
@@ -151,7 +158,9 @@ export function App() {
         <div className="mx-auto max-w-6xl">
           <ScreenErrorBoundary key={route}>
             <Suspense fallback={<div className="skeleton h-72 w-full" aria-label="Cargando la pantalla" />}>
-              {route === 'ventas' ? (
+              {route === 'tablero' ? (
+                <DashboardPage />
+              ) : route === 'ventas' ? (
                 <SalesPage />
               ) : route === 'caja' ? (
                 <CashPage />

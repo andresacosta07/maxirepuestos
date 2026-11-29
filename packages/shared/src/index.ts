@@ -12,3 +12,4 @@ export * from './payables';
 export * from './backups';
 export * from './fiscal';
 export * from './responses';
+export * from './dashboard';

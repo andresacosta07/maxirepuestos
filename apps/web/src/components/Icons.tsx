@@ -222,3 +222,10 @@ export const LogoutIcon = (p: IconProps) => (
     <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
   </Svg>
 );
+
+/** Tablero: barras de un gráfico. */
+export const ChartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />
+  </Svg>
+);

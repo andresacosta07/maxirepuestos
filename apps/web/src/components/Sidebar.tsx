@@ -8,6 +8,7 @@ import {
   BookIcon,
   BoxIcon,
   CashIcon,
+  ChartIcon,
   ClipboardIcon,
   HistoryIcon,
   KeyIcon,
@@ -32,6 +33,7 @@ interface Item {
 }
 
 const ITEMS: readonly Item[] = [
+  { route: 'tablero', label: 'Tablero', Icon: ChartIcon, roles: ['ADMIN'] },
   { route: 'inventario', label: 'Inventario', Icon: BoxIcon, roles: ['ADMIN'] },
   { route: 'pedidos', label: 'Pedidos', Icon: TruckIcon, roles: ['ADMIN'], tour: 'nav-orders' },
   { route: 'historial', label: 'Historial', Icon: HistoryIcon, roles: ['ADMIN'] },

@@ -21,7 +21,7 @@
 ### Mantenimiento
 - [ ] Traducir al español los comentarios viejos que siguen en inglés (decisión del usuario 2026-11-26: en una pasada aparte, al final).
 - [ ] B-19, B-20, B-22: duplicaciones pequeñas y servicios grandes (ordenar código; no cambia lo que hace la app).
-- [ ] B-26: accesibilidad menor (menú «Más acciones» con flechas, foco en la guía, avisos de error, título de la pestaña).
+- [ ] B-26: accesibilidad menor (menú «Más acciones» con flechas, foco en la guía, avisos de error). El título de la pestaña ya cambia por pantalla (2026-11-28).
 - B-29 y B-32 son informativos (cobertura y versiones mayores): se planean aparte.
 
 ## 3. Siguientes fases del proyecto
