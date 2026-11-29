@@ -7,7 +7,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['**/dist/**', '**/dist-test/**', '**/node_modules/**', 'data/**', 'backups/**', '.claude/**', 'apps/api/prisma/migrations/**']),
+  globalIgnores(['**/dist/**', '**/dist-test/**', 'qa/**', '**/node_modules/**', 'data/**', 'backups/**', '.claude/**', 'apps/api/prisma/migrations/**']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

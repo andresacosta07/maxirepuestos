@@ -5,6 +5,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/exo-2';
 import './theme/theme.css';
 import { App } from './App';
+import { EnvironmentBanner } from './components/EnvironmentBanner';
 import { ToastProvider } from './components/Toast';
 import { LoadingScreen, LoginScreen, OfflineScreen, SetupScreen } from './features/auth/AuthScreens';
 import { ApiError } from './lib/api';
@@ -43,6 +44,7 @@ listenForNewVersion();
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      <EnvironmentBanner />
       <ToastProvider>
         <AuthProvider>
           <AuthGate />

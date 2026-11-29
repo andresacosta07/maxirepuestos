@@ -138,16 +138,6 @@ export function App() {
         Saltar al contenido
       </a>
 
-      {/* Ambiente de PRUEBAS: aviso fijo en todas las pantallas (no empuja el contenido), para no cargar datos reales aquí. */}
-      {qa && (
-        <p
-          role="note"
-          className="pointer-events-none fixed left-1/2 top-2 z-[70] -translate-x-1/2 rounded-full border border-warn/40 bg-warn-soft px-4 py-1 text-xs font-bold uppercase tracking-wide text-warn shadow-pop backdrop-blur"
-        >
-          Ambiente de pruebas · los datos no son reales
-        </p>
-      )}
-
       <Sidebar route={route} pending={pending} bills={bills} api={api} />
 
       {/* Mobile top bar */}
