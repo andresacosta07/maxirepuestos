@@ -193,6 +193,31 @@ describe('importación de Excel', () => {
     assert.match(result.errors[0]?.messages.join(' ') ?? '', /repetida/i);
   });
 
+  it('una fila SIN proveedor no crea un repuesto que ya existe CON proveedor (regla del usuario 2026-11-29)', async () => {
+    const res = await app.upload<Result>('/imports/confirm', await workbook([{ ...good, REFERENCIA: 'imp-20', PROVEEDOR: 'abin' }]));
+    assert.equal(res.body.createdCount, 1);
+    const result = await preview([{ ...good, REFERENCIA: 'imp-20' }]);
+    assert.deepEqual({ creates: result.createCount, errors: result.errorCount }, { creates: 0, errors: 1 });
+    assert.match(result.errors[0]?.messages.join(' ') ?? '', /ya existe con el proveedor ABIN/);
+  });
+
+  it('en el mismo archivo, la fila SIN proveedor de un repuesto que otra fila trae CON proveedor es error (en cualquier orden)', async () => {
+    for (const rows of [
+      [
+        { ...good, REFERENCIA: 'imp-21', PROVEEDOR: 'abin' },
+        { ...good, REFERENCIA: 'imp-21' },
+      ],
+      [
+        { ...good, REFERENCIA: 'imp-22' },
+        { ...good, REFERENCIA: 'imp-22', PROVEEDOR: 'abin' },
+      ],
+    ]) {
+      const result = await preview(rows);
+      assert.deepEqual({ creates: result.createCount, errors: result.errorCount }, { creates: 1, errors: 1 });
+      assert.match(result.errors[0]?.messages.join(' ') ?? '', /también está en la fila \d con el proveedor/);
+    }
+  });
+
   it('rechaza un archivo que no es un Excel y uno sin las columnas obligatorias', async () => {
     const notExcel = await app.upload('/imports/preview', new TextEncoder().encode('esto no es un excel'));
     assert.equal(notExcel.status, 400);

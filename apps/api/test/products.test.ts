@@ -158,6 +158,28 @@ describe('productos', () => {
       });
       assert.equal(res.status, 409);
     });
+
+    it('SIN proveedor no se puede repetir un repuesto que ya existe CON proveedor (regla del usuario 2026-11-29)', async () => {
+      const withSupplier = await createProduct(app, { manufacturerRef: 'dup-4', supplierId: app.ids.supplier });
+      const res = await app.request<{ message: string }>('POST', '/products', {
+        categoryId: app.ids.filtro,
+        brandId: app.ids.brand,
+        manufacturerRef: 'dup-4',
+        applicationText: 'x',
+        costGross: 1000,
+      });
+      assert.equal(res.status, 409);
+      assert.match(res.body.message, new RegExp(`ABIN \\(${withSupplier.sku}\\)`));
+      // Tampoco se le puede quitar el proveedor a uno si otro tiene el mismo repuesto.
+      const other = await createProduct(app, { manufacturerRef: 'dup-4', supplierId: app.ids.otherSupplier });
+      assert.equal((await app.request('PATCH', `/products/${other.id}`, { supplierId: null })).status, 409);
+    });
+
+    it('un producto viejo sin proveedor se sigue pudiendo editar si no se toca su marca, referencia ni proveedor', async () => {
+      const old = await createProduct(app, { manufacturerRef: 'dup-5' }); // primero sin proveedor (era válido)
+      await createProduct(app, { manufacturerRef: 'dup-5', supplierId: app.ids.supplier }); // luego el mismo con proveedor
+      assert.equal((await app.request('PATCH', `/products/${old.id}`, { costGross: 2000 })).status, 200);
+    });
   });
 
   describe('listas y estados', () => {

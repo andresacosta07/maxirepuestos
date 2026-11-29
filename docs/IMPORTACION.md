@@ -41,6 +41,7 @@ El importador lo reconoce solo. Lo que hace:
 - **LIBRO FISCAL** (opcional, `SI`/`X` o `NO`): si sus ventas se escriben en el libro fiscal. Vacía = no va (en productos que ya existen, vacía no cambia lo que tengan).
 - **STOCK OBJETIVO** (opcional): las unidades que quieres tener; vacío = 2. No puede ser menor que STOCK MÍNIMO.
 - **Mismo repuesto, otro proveedor:** es otro producto (identidad = categoría + marca + referencia + proveedor).
+- **Sin proveedor no se repite:** una fila SIN proveedor no crea un repuesto (misma categoría + marca + referencia) que ya exista con algún proveedor, ni uno que otra fila del archivo traiga con proveedor: va al reporte de errores pidiendo escribir el PROVEEDOR. Si ya existe sin proveedor, la fila lo actualiza.
 - **Asignar proveedores por Excel:** si un producto existente no tiene proveedor y subes una fila con la misma categoría + marca + referencia y un PROVEEDOR, el producto recibe ese proveedor (no se duplica).
 - **Producto existente** (mismo SKU, o misma categoría + marca + referencia + proveedor): se actualiza, nunca se duplica.
 - **Stock:** productos nuevos entran con movimiento *Inventario inicial*. En los existentes el stock no se toca salvo que marques «actualizar stock» (queda un movimiento de *Ajuste* con motivo «Importación»).

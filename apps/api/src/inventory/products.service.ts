@@ -288,7 +288,15 @@ export class ProductsService {
           const price = priceOrFail({ id, supplierId, categoryId: current.categoryId, costGross, ownMarginPct }, await this.pricing.loadRuleSet(tx));
 
           const manufacturerRef = input.manufacturerRef ?? current.manufacturerRef;
-          await this.assertNoDuplicate(tx, { categoryId: current.categoryId, brandId, supplierId, ref: manufacturerRef, excludeId: id });
+          const identityTouched = input.brandId !== undefined || input.supplierId !== undefined || input.manufacturerRef !== undefined;
+          await this.assertNoDuplicate(tx, {
+            categoryId: current.categoryId,
+            brandId,
+            supplierId,
+            ref: manufacturerRef,
+            excludeId: id,
+            noSupplierRule: identityTouched,
+          });
           const stockMin = input.stockMin ?? current.stockMin;
           const targetStock = input.targetStock ?? current.targetStock;
           this.assertTarget(stockMin, targetStock);
@@ -370,22 +378,32 @@ export class ProductsService {
     ]);
   }
 
-  /** The same part from another supplier is another product; the same part from the same supplier is a duplicate. */
+  /**
+   * El mismo repuesto (categoría + marca + referencia) de OTRO proveedor es otro producto; del MISMO proveedor es un duplicado.
+   * SIN proveedor no puede repetir el repuesto de NINGÚN otro producto, tenga o no proveedor (decisión del usuario 2026-11-29):
+   * si no, no se sabría cuál de los dos es. `noSupplierRule` = false solo al editar un producto sin tocar marca, referencia ni
+   * proveedor, para que uno viejo se siga pudiendo editar (p. ej. su precio).
+   */
   private async assertNoDuplicate(
     tx: Tx,
-    key: { categoryId: string; brandId: string; supplierId: string | null; ref: string; excludeId?: string },
+    key: { categoryId: string; brandId: string; supplierId: string | null; ref: string; excludeId?: string; noSupplierRule?: boolean },
   ): Promise<void> {
+    const anySupplier = key.supplierId === null && key.noSupplierRule !== false;
     const found = await tx.product.findFirst({
       where: {
         categoryId: key.categoryId,
         brandId: key.brandId,
         refKey: normalizeKey(key.ref),
-        supplierId: key.supplierId,
+        ...(anySupplier ? {} : { supplierId: key.supplierId }),
         ...(key.excludeId && { id: { not: key.excludeId } }),
       },
-      select: { sku: true },
+      select: { sku: true, supplier: { select: { name: true } } },
     });
-    if (found) throw new ConflictException(`Ya existe ese producto con el mismo proveedor (${found.sku})`);
+    if (!found) return;
+    if (anySupplier && found.supplier) {
+      throw new ConflictException(`Ese repuesto ya existe con el proveedor ${found.supplier.name} (${found.sku}). Elige el proveedor o edita el existente.`);
+    }
+    throw new ConflictException(`Ya existe ese producto con el mismo proveedor (${found.sku})`);
   }
 
   private assertTarget(stockMin: number, targetStock: number): void {

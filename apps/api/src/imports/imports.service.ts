@@ -65,6 +65,21 @@ interface Plan {
   skippedBlankRows: number;
 }
 
+/** El «repuesto» de una fila: categoría + marca + referencia, normalizados (mayúsculas, tildes y espacios no cuentan). */
+const partKey = (category: string, brand: string, ref: string): string => `${normalizeKey(category)}|${normalizeKey(brand)}|${normalizeKey(ref)}`;
+
+/** Las filas del archivo que traen PROVEEDOR, agrupadas por repuesto (en el orden del archivo). */
+function supplierRowsOf(rows: ReadonlyArray<{ rowNumber: number; cells: Parameters<typeof parseImportRow>[0] }>) {
+  const byPart = new Map<string, Array<{ rowNumber: number; supplier: string }>>();
+  for (const { rowNumber, cells } of rows) {
+    const parsed = parseImportRow(cells);
+    if (!parsed.ok || !parsed.value.supplier) continue;
+    const key = partKey(parsed.value.category, parsed.value.brand, parsed.value.ref);
+    byPart.set(key, [...(byPart.get(key) ?? []), { rowNumber, supplier: parsed.value.supplier }]);
+  }
+  return byPart;
+}
+
 function messageOf(error: HttpException): string {
   const response = error.getResponse();
   if (typeof response === 'string') return response;
@@ -218,7 +233,7 @@ export class ImportsService {
     const [categories, brands, suppliers, positions, sides, locations, products, rules] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, nameKey: true, isActive: true, requiresPosition: true, requiresSide: true } }),
       this.prisma.brand.findMany({ select: { id: true, nameKey: true, isActive: true } }),
-      this.prisma.supplier.findMany({ select: { id: true, nameKey: true, isActive: true } }),
+      this.prisma.supplier.findMany({ select: { id: true, name: true, nameKey: true, isActive: true } }),
       this.prisma.position.findMany({ select: { id: true, nameKey: true, isActive: true } }),
       this.prisma.side.findMany({ select: { id: true, nameKey: true, isActive: true } }),
       this.prisma.location.findMany({ select: { codeKey: true } }),
@@ -236,6 +251,15 @@ export class ImportsService {
     // The same part from another supplier is another product, so the supplier is part of the identity.
     const productByIdentity = new Map(products.map((p) => [`${p.categoryId}|${p.brandId}|${p.refKey}|${p.supplierId ?? ''}`, p]));
     const barcodeOwner = new Map(products.filter((p) => p.barcode).map((p) => [p.barcode as string, p.id]));
+    // Regla del usuario (2026-11-29): un repuesto SIN proveedor no puede repetir categoría + marca + referencia de ningún otro
+    // producto, tenga o no proveedor. Para eso se agrupan los productos y las filas del archivo por «repuesto».
+    const supplierName = new Map(suppliers.map((s) => [s.id, s.name]));
+    const productsByPart = new Map<string, typeof products>();
+    for (const p of products) {
+      const key = `${p.categoryId}|${p.brandId}|${p.refKey}`;
+      productsByPart.set(key, [...(productsByPart.get(key) ?? []), p]);
+    }
+    const supplierRowsByPart = supplierRowsOf(sheet.rows);
 
     const planned: PlannedRow[] = [];
     const issues: RowIssue[] = [];
@@ -300,6 +324,20 @@ export class ImportsService {
         const missing = missingPlacement(category, { positionId, sideId });
         if (missing.length > 0)
           problems.push(`${missing.map((m) => (m === 'la posición' ? 'POSICIÓN' : 'LADO')).join(' y ')}: es obligatorio para la categoría ${category.name}`);
+      }
+      // Un repuesto NUEVO sin proveedor no puede repetir otro producto (de la base o de otra fila con proveedor): no se sabría cuál es.
+      if (!existing && !row.sku && !row.supplier) {
+        const others = brand ? (productsByPart.get(`${category.id}|${brand.id}|${refKey}`) ?? []) : [];
+        const withSupplier = others.filter((p) => p.supplierId !== null);
+        if (withSupplier.length > 0) {
+          const names = withSupplier.map((p) => `${supplierName.get(p.supplierId as string) ?? '?'} (${p.sku})`).join(', ');
+          problems.push(`Ese repuesto ya existe con el proveedor ${names}: escribe el PROVEEDOR en esta fila`);
+        }
+        const sameInFile = supplierRowsByPart.get(partKey(row.category, row.brand, row.ref))?.[0];
+        if (sameInFile)
+          problems.push(
+            `Este repuesto también está en la fila ${sameInFile.rowNumber} con el proveedor ${sameInFile.supplier}: escribe el PROVEEDOR en esta fila`,
+          );
       }
       if (row.sku && !existing) problems.push(`SKU: "${row.sku}" no existe. Déjalo vacío para crear un producto nuevo.`);
       if (existing && existing.categoryId !== category.id) {
