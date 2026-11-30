@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { ClearFiltersButton } from '../../components/ClearFiltersButton';
+import { activeFilterCount } from '../../lib/filters';
 import { usePageFor } from '../../lib/usePageFor';
 import { ChevronIcon, SearchIcon } from '../../components/Icons';
 import { Select, type Option } from '../../components/Select';
@@ -136,11 +138,7 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
               />
               Solo con existencias
             </label>
-            {hasFilters && (
-              <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="btn btn-ghost">
-                Limpiar
-              </button>
-            )}
+            <ClearFiltersButton count={activeFilterCount(Object.values(filters))} onClear={() => setFilters(EMPTY_FILTERS)} />
           </div>
         </div>
 

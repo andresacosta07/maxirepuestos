@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ClearFiltersButton } from '../../components/ClearFiltersButton';
+import { activeFilterCount } from '../../lib/filters';
 import { AlertIcon, BoxIcon, ChevronIcon, DownloadIcon, LayersIcon, PlusIcon, SearchIcon, TruckIcon, UploadIcon } from '../../components/Icons';
 import { formatInt } from '../../lib/format';
 import { MoreMenu } from '../../components/MoreMenu';
@@ -316,11 +318,7 @@ export function InventoryPage() {
               />
               Mostrar desactivados
             </label>
-            {hasFilters && (
-              <button type="button" onClick={clear} className="btn btn-ghost">
-                Limpiar
-              </button>
-            )}
+            <ClearFiltersButton count={activeFilterCount([search, ...Object.values(filters)])} onClear={clear} />
           </div>
         </div>
 
