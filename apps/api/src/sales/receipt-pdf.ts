@@ -131,8 +131,11 @@ function tableHeader(doc: Doc, top: number): number {
 function table(doc: Doc, model: ReceiptModel, top: number): number {
   let y = tableHeader(doc, top);
   model.rows.forEach((row, i) => {
-    doc.font('Helvetica').fontSize(8.6);
-    const height = Math.max(20, doc.heightOfString(row.description, { width: DESC_W - 12 }) + 10);
+    const descWidth = DESC_W - 12;
+    // El nombre del repuesto en grande y, debajo, marca y referencia más pequeñas y en gris.
+    const nameHeight = doc.font('Helvetica').fontSize(8.6).heightOfString(row.description, { width: descWidth });
+    const detailHeight = row.detail ? doc.fontSize(7).heightOfString(row.detail, { width: descWidth }) + 1 : 0;
+    const height = Math.max(20, nameHeight + detailHeight + 10);
     if (y + height > FOOTER_TOP - 118) {
       doc.addPage();
       y = tableHeader(doc, M);
@@ -143,7 +146,14 @@ function table(doc: Doc, model: ReceiptModel, top: number): number {
     doc
       .font('Helvetica')
       .fontSize(8.6)
-      .text(row.description, M + COLS.qty + 6, y + 5, { width: DESC_W - 12 });
+      .text(row.description, M + COLS.qty + 6, y + 5, { width: descWidth });
+    if (row.detail) {
+      doc
+        .fontSize(7)
+        .fillColor(MUTED)
+        .text(row.detail, M + COLS.qty + 6, y + 5 + nameHeight + 1, { width: descWidth });
+      doc.fontSize(8.6);
+    }
     doc.fillColor(MUTED).text(row.unitPrice, M + COLS.qty + DESC_W, textY, { width: COLS.unit - 6, align: 'right', lineBreak: false });
     doc
       .font('Helvetica-Bold')

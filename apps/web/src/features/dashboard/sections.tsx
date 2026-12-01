@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { COVER_DAYS_OPTIONS, changePct, formatCop, type Dashboard, type DashboardProduct } from '@maxi/shared';
+import { COVER_DAYS_OPTIONS, changePct, formatCop, productDetail, productName, type Dashboard, type DashboardProduct } from '@maxi/shared';
 import { ArrowUpIcon, AlertIcon } from '../../components/Icons';
 import { InfoTip } from '../../components/InfoTip';
 import { formatInt, formatPct } from '../../lib/format';
@@ -61,19 +61,19 @@ function Tile({ label, value, sub, term, accent }: { label: string; value: strin
   );
 }
 
-/** Marca + referencia del repuesto, con su aplicación y su ficha corta. */
+/** El nombre del repuesto (categoría · aplicación) y debajo, en pequeño, marca, referencia, posición y lado. */
 export function ProductCell({ product }: { product: DashboardProduct }) {
-  const place = [product.category, product.position, product.side].filter(Boolean).join(' · ');
+  const name = productName(product);
+  const detail = productDetail(product);
   return (
     <div className="min-w-0">
-      <p className="truncate font-medium" title={`${product.brand} ${product.ref}`}>
-        <span className="text-muted">{product.brand}</span> {product.ref}
+      <p className="truncate font-medium" title={name}>
+        {name}
         {!product.isActive && <span className="badge ml-2 bg-surface-2 text-muted">Desactivado</span>}
       </p>
-      <p className="truncate text-xs text-muted" title={product.application}>
-        {product.application}
+      <p className="truncate text-xs text-muted" title={detail}>
+        {detail}
       </p>
-      <p className="truncate text-xs text-muted">{place}</p>
     </div>
   );
 }
@@ -244,7 +244,7 @@ export function BestSellersSection({ data }: { data: Dashboard }) {
                 <>
                   {formatInt(c.units)} unid. · utilidad {formatCop(c.profit)} ·{' '}
                   <span className="font-semibold text-text">
-                    ★ {c.top.product.brand} {c.top.product.ref}
+                    ★ {productName(c.top.product)} ({productDetail(c.top.product)})
                   </span>{' '}
                   ({formatInt(c.top.units)} unid.)
                 </>

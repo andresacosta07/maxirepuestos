@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { buildReceipt } from '@maxi/shared';
+import { buildReceipt, type SaleDetail } from '@maxi/shared';
 import { createProduct, move } from './helpers/factories';
 import { startTestApp, type TestApp } from './helpers/test-app';
 import { buildReceiptPdf } from '../src/sales/receipt-pdf';
@@ -76,6 +76,27 @@ describe('comprobante de venta en PDF', () => {
     assert.deepEqual(await count(), before);
   });
 
+  it('el repuesto se nombra por categoría y aplicación, con marca y referencia debajo (2026-12-01)', async () => {
+    const detail = await app.vendedor.request<SaleDetail>('GET', `/sales/${sale.id}`);
+    const [part, labor] = detail.body.lines;
+    assert.ok(part && labor);
+    const category = await app.prisma.category.findUniqueOrThrow({ where: { id: app.ids.filtro }, select: { name: true } });
+    const brand = await app.prisma.brand.findUniqueOrThrow({ where: { id: app.ids.brand }, select: { name: true } });
+    assert.equal(part.name, `${category.name} · CHEVROLET SPARK`);
+    assert.match(part.detail ?? '', new RegExp(`^${brand.name} REF-\\d+$`));
+    // La descripción guardada en la venta no cambia (las líneas son solo inserción).
+    assert.match(part.description, new RegExp(`^${brand.name} REF-\\d+$`));
+    assert.deepEqual([labor.name, labor.detail], ['CAMBIO DE AMORTIGUADORES', null]);
+    const rows = buildReceipt(detail.body).rows;
+    assert.deepEqual(
+      rows.map((r) => [r.description, r.detail]),
+      [
+        [part.name, part.detail],
+        ['CAMBIO DE AMORTIGUADORES', null],
+      ],
+    );
+  });
+
   it('el PDF sin comprimir trae lo del cliente y nunca el reparto con el mecánico ni costos', async () => {
     const detail = await app.vendedor.request<Parameters<typeof buildReceipt>[0]>('GET', `/sales/${sale.id}`);
     const model = buildReceipt(detail.body);
@@ -91,7 +112,13 @@ describe('comprobante de venta en PDF', () => {
     assert.equal(pages(await buildReceiptPdf(model, null)), 1);
     const long = {
       ...model,
-      rows: Array.from({ length: 30 }, (_, i) => ({ quantity: '1', description: `REPUESTO NÚMERO ${i + 1}`, unitPrice: '$ 10.000', total: '$ 10.000' })),
+      rows: Array.from({ length: 30 }, (_, i) => ({
+        quantity: '1',
+        description: `REPUESTO NÚMERO ${i + 1}`,
+        detail: i % 2 === 0 ? `MARCA REF-${i + 1} · DELANTERA IZQ/DER` : null,
+        unitPrice: '$ 10.000',
+        total: '$ 10.000',
+      })),
     };
     assert.ok(pages(await buildReceiptPdf(long, null)) >= 2);
   });

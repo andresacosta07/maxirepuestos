@@ -4,6 +4,7 @@ import { BottomBar } from '../../components/BottomBar';
 import { TagIcon } from '../../components/Icons';
 import { TabPanel, Tabs } from '../../components/Tabs';
 import { useToast } from '../../components/Toast';
+import { productNames } from '../../lib/productNames';
 import { ProductLookup } from '../catalog/ProductLookup';
 import type { SellerProduct } from '../catalog/sellerQueries';
 import { SaleDialog } from './SaleDialog';
@@ -31,16 +32,18 @@ export function SalesPage() {
   const total = draftTotals(draft).total;
 
   function add(product: SellerProduct) {
+    const { name, detail } = productNames(product);
     setDraft((d) => ({
       ...d,
       lines: addProduct(d.lines, {
         id: product.id,
-        label: `${product.brand.name} ${product.manufacturerRef}`,
+        label: name,
+        detail,
         salePrice: product.salePrice,
         stockOnHand: product.stockOnHand,
       }),
     }));
-    toast('success', `${product.brand.name} ${product.manufacturerRef} agregado a la venta`);
+    toast('success', `${name} agregado a la venta`);
   }
 
   function saved(sale: SaleResult) {

@@ -33,7 +33,16 @@ export interface ReceiptSale {
   total: number;
   paidTotal: number;
   balance: number;
-  lines: ReadonlyArray<{ type: SaleLineType; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  /** `name` y `detail` (ver SaleDetailLine): el nombre del repuesto en grande y marca/referencia debajo. Sin `name`, la descripción. */
+  lines: ReadonlyArray<{
+    type: SaleLineType;
+    description: string;
+    name?: string;
+    detail?: string | null;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
 }
 
 export interface ReceiptModel {
@@ -43,7 +52,7 @@ export interface ReceiptModel {
   dateText: string;
   /** Only the fields that were given (a parts-only sale may have none). */
   customer: Array<{ label: string; value: string }>;
-  rows: Array<{ quantity: string; description: string; unitPrice: string; total: string }>;
+  rows: Array<{ quantity: string; description: string; detail: string | null; unitPrice: string; total: string }>;
   totalText: string;
   /** Extra lines under the total: what was paid and what is still owed (credit). */
   balanceRows: Array<{ label: string; value: string; warn: boolean }>;
@@ -77,7 +86,8 @@ export function buildReceipt(sale: ReceiptSale): ReceiptModel {
     customer,
     rows: sale.lines.map((line) => ({
       quantity: String(line.type === 'LABOR' ? 1 : line.quantity),
-      description: line.description,
+      description: line.name ?? line.description,
+      detail: line.detail ?? null,
       unitPrice: line.type === 'LABOR' ? '' : plainSpaces(formatCop(line.unitPrice)),
       total: plainSpaces(formatCop(line.lineTotal)),
     })),

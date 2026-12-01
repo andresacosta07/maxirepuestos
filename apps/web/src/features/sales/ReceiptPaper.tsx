@@ -73,7 +73,10 @@ export function ReceiptPaper({ model }: { model: ReceiptModel }) {
           {model.rows.map((row, i) => (
             <tr key={i} className={i % 2 === 1 ? 'bg-slate-100' : ''}>
               <td className="px-2 py-2 text-center font-bold">{row.quantity}</td>
-              <td className="px-2 py-2">{row.description}</td>
+              <td className="px-2 py-2">
+                {row.description}
+                {row.detail && <span className="block text-[0.7rem] text-slate-500">{row.detail}</span>}
+              </td>
               <td className="px-2 py-2 text-right text-slate-500">{row.unitPrice}</td>
               <td className="px-2 py-2 text-right font-bold">{row.total}</td>
             </tr>

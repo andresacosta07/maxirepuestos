@@ -1,6 +1,7 @@
 import { SALE_LINE_LABELS, formatCop, splitLabor, toUpper } from '@maxi/shared';
 import { CloseIcon } from '../../components/Icons';
 import { MoneyInput } from '../../components/MoneyInput';
+import { QuantityInput } from './QuantityInput';
 import { formatPct } from '../../lib/format';
 import { lineTotalOf } from './saleDraft';
 import type { DraftLine } from './saleDraft';
@@ -72,7 +73,7 @@ function LineRow({
               data-autofocus={line.description === '' ? true : undefined}
             />
           )}
-          {isProduct && line.stock !== undefined && <p className="text-xs text-muted">Stock: {line.stock}</p>}
+          {isProduct && <p className="text-xs text-muted">{[line.detail, line.stock !== undefined && `Stock: ${line.stock}`].filter(Boolean).join(' · ')}</p>}
         </div>
 
         {!isLabor && (
@@ -80,15 +81,11 @@ function LineRow({
             <label className="text-xs text-muted" htmlFor={`qty-${line.key}`}>
               Cantidad
             </label>
-            <input
+            <QuantityInput
               id={`qty-${line.key}`}
-              className="input tabular w-24"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={isProduct ? line.stock : 10_000}
               value={line.quantity}
-              onChange={(e) => onChange(line.key, { quantity: Math.max(1, Math.min(Number(e.target.value) || 1, isProduct ? (line.stock ?? 1) : 10_000)) })}
+              max={isProduct ? (line.stock ?? 1) : 10_000}
+              onChange={(quantity) => onChange(line.key, { quantity })}
             />
           </div>
         )}

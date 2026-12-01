@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { usePageFor } from '../../lib/usePageFor';
-import { MOVEMENT_TYPES, MOVEMENT_TYPE_LABELS, PRICE_SOURCES, PRICE_SOURCE_LABELS, type MovementType, type PriceSource } from '@maxi/shared';
+import {
+  MOVEMENT_TYPES,
+  MOVEMENT_TYPE_LABELS,
+  PRICE_SOURCES,
+  PRICE_SOURCE_LABELS,
+  productDetail,
+  productName,
+  type MovementType,
+  type PriceSource,
+} from '@maxi/shared';
 import { SearchIcon } from '../../components/Icons';
 import { Pager } from '../../components/Pager';
 import { Tabs } from '../../components/Tabs';
@@ -18,23 +27,27 @@ const TABS = [
 ] as const;
 
 interface CellProps {
-  brand: string | null;
-  ref_: string | null;
-  sku: string | null;
-  position: string | null;
-  side: string | null;
+  product: {
+    brand: string | null;
+    ref: string | null;
+    category: string | null;
+    application: string | null;
+    sku: string | null;
+    position: string | null;
+    side: string | null;
+  };
   onOpen: () => void;
 }
 
-function ProductCell({ brand, ref_, sku, position, side, onOpen }: CellProps) {
-  const placement = [position && `Pos.: ${position}`, side && `Lado: ${side}`].filter(Boolean).join(' · ');
+/** El nombre del repuesto en grande (categoría · aplicación) y debajo marca, referencia, posición, lado y SKU. */
+function ProductCell({ product, onOpen }: CellProps) {
+  const name = productName({ category: product.category ?? '', application: product.application ?? '' });
+  const detail = productDetail({ brand: product.brand ?? '', ref: product.ref ?? '', position: product.position, side: product.side });
   return (
-    <button type="button" onClick={onOpen} className="text-left hover:underline" aria-label={`Ver ${brand ?? ''} ${ref_ ?? ''}`}>
-      <span className="font-semibold">
-        {brand} <span className="text-muted">·</span> {ref_}
-      </span>
-      {placement && <span className="block text-xs">{placement}</span>}
-      <span className="block font-mono text-xs text-muted">{sku}</span>
+    <button type="button" onClick={onOpen} className="max-w-[22rem] text-left hover:underline" aria-label={`Ver ${name} (${detail})`}>
+      <span className="line-clamp-2 font-semibold">{name}</span>
+      <span className="block text-xs">{detail}</span>
+      <span className="block font-mono text-xs text-muted">{product.sku}</span>
     </button>
   );
 }
@@ -193,7 +206,7 @@ export function HistoryPage() {
                     <tr key={m.id} className="border-t border-line align-top">
                       <td className="whitespace-nowrap px-4 py-3 text-muted">{formatDateTime(m.createdAt)}</td>
                       <td className="px-4 py-3">
-                        <ProductCell brand={m.brand} ref_={m.ref} sku={m.sku} position={m.position} side={m.side} onOpen={() => setOpenId(m.productId)} />
+                        <ProductCell product={m} onOpen={() => setOpenId(m.productId)} />
                       </td>
                       <td className="px-4 py-3">{MOVEMENT_TYPE_LABELS[m.type as MovementType]}</td>
                       <td className={`tabular px-4 py-3 text-right font-semibold ${m.signedDelta < 0 ? 'text-danger' : 'text-ok'}`}>
@@ -233,14 +246,7 @@ export function HistoryPage() {
                     <tr key={entry.id} className="border-t border-line align-top">
                       <td className="whitespace-nowrap px-4 py-3 text-muted">{formatDateTime(entry.createdAt)}</td>
                       <td className="px-4 py-3">
-                        <ProductCell
-                          brand={entry.product.brand}
-                          ref_={entry.product.ref}
-                          sku={entry.product.sku}
-                          position={entry.product.position}
-                          side={entry.product.side}
-                          onOpen={() => setOpenId(entry.product.id)}
-                        />
+                        <ProductCell product={entry.product} onOpen={() => setOpenId(entry.product.id)} />
                       </td>
                       <td className="px-4 py-3">{PRICE_SOURCE_LABELS[entry.source as PriceSource]}</td>
                       <td className="px-4 py-3 text-right">

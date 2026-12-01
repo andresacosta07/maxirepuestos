@@ -5,8 +5,10 @@ export interface DraftLine {
   key: string;
   type: SaleLineType;
   productId?: string;
-  /** Lo que la persona ve de un repuesto («MONROE G7312»). */
+  /** El nombre del repuesto en grande (categoría · aplicación). */
   label: string;
+  /** Debajo, en pequeño: marca, referencia, posición y lado. */
+  detail?: string;
   /** Texto libre para repuestos de segunda y mano de obra. */
   description: string;
   quantity: number;
@@ -49,6 +51,7 @@ const nextKey = (): string => `k${(counter += 1)}`;
 export interface PartToAdd {
   id: string;
   label: string;
+  detail?: string;
   salePrice: number;
   stockOnHand: number;
 }
@@ -65,6 +68,7 @@ export function addProduct(lines: readonly DraftLine[], part: PartToAdd): DraftL
       type: 'PRODUCT',
       productId: part.id,
       label: part.label,
+      detail: part.detail,
       description: '',
       quantity: 1,
       unitPrice: part.salePrice,

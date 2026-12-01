@@ -104,7 +104,15 @@ export function serializeMovement(row: {
   referenceType: string | null;
   referenceId: string | null;
   createdAt: Date;
-  product?: { sku: string; manufacturerRef: string; brand: { name: string }; position?: { name: string } | null; side?: { name: string } | null };
+  product?: {
+    sku: string;
+    manufacturerRef: string;
+    applicationText?: string;
+    brand: { name: string };
+    category?: { name: string };
+    position?: { name: string } | null;
+    side?: { name: string } | null;
+  };
   user: { name: string };
 }): MovementEntry {
   return {
@@ -113,6 +121,8 @@ export function serializeMovement(row: {
     sku: row.product?.sku ?? null,
     brand: row.product?.brand.name ?? null,
     ref: row.product?.manufacturerRef ?? null,
+    category: row.product?.category?.name ?? null,
+    application: row.product?.applicationText ?? null,
     position: row.product?.position?.name ?? null,
     side: row.product?.side?.name ?? null,
     type: row.type as MovementType,

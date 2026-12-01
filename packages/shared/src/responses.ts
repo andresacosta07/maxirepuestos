@@ -96,6 +96,8 @@ export interface MovementEntry extends Movement {
   sku: string | null;
   brand: string | null;
   ref: string | null;
+  category: string | null;
+  application: string | null;
   position: string | null;
   side: string | null;
   referenceType: string | null;
@@ -159,6 +161,10 @@ export interface SaleDetailLine {
   type: SaleLineType;
   productId: string | null;
   description: string;
+  /** Lo que se muestra en grande: en un repuesto, categoría y aplicación (productName); en lo demás, la descripción. */
+  name: string;
+  /** Repuesto: marca, referencia, posición y lado, en pequeño (productDetail). Lo demás: null. */
+  detail: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;

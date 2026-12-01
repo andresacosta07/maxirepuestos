@@ -1,5 +1,15 @@
 import type { Prisma } from '@prisma/client';
-import { formatSaleCode, paidByAccount, type SaleChannel, type SaleDetail, type SaleLineType, type SaleStatus, type SaleSummary } from '@maxi/shared';
+import {
+  formatSaleCode,
+  paidByAccount,
+  productDetail,
+  productName,
+  type SaleChannel,
+  type SaleDetail,
+  type SaleLineType,
+  type SaleStatus,
+  type SaleSummary,
+} from '@maxi/shared';
 
 /**
  * Lo que muestra una venta a quienes pueden leerla (administrador y vendedor).
@@ -26,7 +36,27 @@ export const SALE_SELECT = {
   user: { select: { name: true } },
   mechanic: { select: { id: true, name: true } },
   lines: {
-    select: { id: true, type: true, productId: true, description: true, quantity: true, unitPrice: true, lineTotal: true, mechanicShare: true },
+    select: {
+      id: true,
+      type: true,
+      productId: true,
+      description: true,
+      quantity: true,
+      unitPrice: true,
+      lineTotal: true,
+      mechanicShare: true,
+      // Para mostrar el NOMBRE del repuesto (categoría y aplicación) y debajo marca/referencia; nunca el costo.
+      product: {
+        select: {
+          manufacturerRef: true,
+          applicationText: true,
+          brand: { select: { name: true } },
+          category: { select: { name: true } },
+          position: { select: { name: true } },
+          side: { select: { name: true } },
+        },
+      },
+    },
     orderBy: { id: 'asc' },
   },
   payments: {
@@ -81,6 +111,21 @@ export function serializeSaleSummary(row: SaleListRow): SaleSummary {
 }
 
 type SaleRow = Prisma.SaleGetPayload<{ select: typeof SALE_SELECT }>;
+type SaleLineRow = SaleRow['lines'][number];
+
+/**
+ * Una línea como la ve la persona: un repuesto se nombra por su categoría y aplicación (con marca y referencia debajo), aunque la
+ * venta sea vieja y su descripción guardada diga solo «MARCA REFERENCIA»; la mano de obra y los repuestos de segunda, por su descripción.
+ */
+function serializeLine({ product, ...line }: SaleLineRow): SaleDetail['lines'][number] {
+  const named = product
+    ? {
+        name: productName({ category: product.category.name, application: product.applicationText }),
+        detail: productDetail({ brand: product.brand.name, ref: product.manufacturerRef, position: product.position?.name, side: product.side?.name }),
+      }
+    : { name: line.description, detail: null };
+  return { ...line, ...named, type: line.type as SaleLineType };
+}
 
 export function serializeSale(row: SaleRow): SaleDetail {
   return {
@@ -108,7 +153,7 @@ export function serializeSale(row: SaleRow): SaleDetail {
     paidBy: paidByAccount(row.payments),
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidReason: row.voidReason,
-    lines: row.lines.map((line) => ({ ...line, type: line.type as SaleLineType })),
+    lines: row.lines.map(serializeLine),
     payments: row.payments.map((p) => ({ id: p.id, amount: p.amount, createdAt: p.createdAt.toISOString(), account: p.account, user: p.user.name })),
   };
 }

@@ -34,7 +34,15 @@ export const MOVEMENT_SELECT = {
   referenceId: true,
   createdAt: true,
   product: {
-    select: { sku: true, manufacturerRef: true, brand: { select: { name: true } }, position: { select: { name: true } }, side: { select: { name: true } } },
+    select: {
+      sku: true,
+      manufacturerRef: true,
+      applicationText: true,
+      brand: { select: { name: true } },
+      category: { select: { name: true } },
+      position: { select: { name: true } },
+      side: { select: { name: true } },
+    },
   },
   user: { select: { name: true } },
 } satisfies Prisma.StockMovementSelect;

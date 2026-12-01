@@ -195,15 +195,14 @@ export function SaleDetailDialog({ saleId, onClose }: { saleId: string; onClose:
             <ul className="divide-y divide-line rounded-xl border border-line">
               {sale.lines.map((line) => (
                 <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                  <span>
-                    <span className="badge mr-2 bg-accent-soft text-accent">{SALE_LINE_LABELS[line.type]}</span>
-                    {line.description}
-                    {line.type !== 'LABOR' && (
-                      <span className="text-muted">
-                        {' '}
-                        · {line.quantity} × {formatCop(line.unitPrice)}
+                  <span className="flex min-w-0 items-start gap-2">
+                    <span className="badge shrink-0 bg-accent-soft text-accent">{SALE_LINE_LABELS[line.type]}</span>
+                    <span className="min-w-0">
+                      <span className="block font-medium">{line.name}</span>
+                      <span className="block text-xs text-muted">
+                        {[line.detail, line.type !== 'LABOR' && `${line.quantity} × ${formatCop(line.unitPrice)}`].filter(Boolean).join(' · ')}
                       </span>
-                    )}
+                    </span>
                   </span>
                   <span className="tabular font-semibold">{formatCop(line.lineTotal)}</span>
                 </li>

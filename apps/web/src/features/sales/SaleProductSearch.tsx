@@ -5,6 +5,7 @@ import { SearchIcon } from '../../components/Icons';
 import { FilterSelect, toOptions } from '../../components/FilterSelect';
 import { activeFilterCount } from '../../lib/filters';
 import { formatInt } from '../../lib/format';
+import { productNames } from '../../lib/productNames';
 import { StockBadge } from '../inventory/StockBadge';
 import { useDebounced } from '../inventory/useDebounced';
 import { useSellerFilterLists, useSellerProducts, type SellerProduct } from '../catalog/sellerQueries';
@@ -38,7 +39,8 @@ function ResultRow({
   useEffect(() => {
     if (highlighted) row.current?.scrollIntoView({ block: 'nearest' });
   }, [highlighted]);
-  const details = [product.category.name, product.position?.name, product.side?.name, product.locations.map((l) => l.code).join(', ')].filter(Boolean);
+  const { name, detail } = productNames(product);
+  const locations = product.locations.map((l) => l.code).join(', ');
   return (
     <li
       ref={row}
@@ -46,13 +48,10 @@ function ResultRow({
       onMouseEnter={onHover}
     >
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">
-          {product.brand.name} {product.manufacturerRef}
+        <p className="line-clamp-2 font-semibold" title={name}>
+          {name}
         </p>
-        <p className="truncate text-xs text-muted" title={product.applicationText}>
-          {product.applicationText}
-        </p>
-        <p className="text-xs text-muted">{details.join(' · ')}</p>
+        <p className="text-xs text-muted">{locations ? `${detail} · Ubic.: ${locations}` : detail}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <span className="flex flex-col items-end gap-1">
@@ -68,7 +67,7 @@ function ResultRow({
             className="btn btn-primary !min-h-9 !px-3 text-sm"
             disabled={!canAddMore}
             title={!product.inStock ? 'Agotado: no se puede vender' : canAddMore ? 'Agregar a la venta' : 'Ya están en la venta todas las que hay'}
-            aria-label={`Agregar ${product.brand.name} ${product.manufacturerRef} a la venta`}
+            aria-label={`Agregar ${name} (${detail}) a la venta`}
             onClick={onAdd}
           >
             Agregar

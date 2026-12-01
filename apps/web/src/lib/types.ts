@@ -35,7 +35,7 @@ export interface PriceHistoryEntry {
   id: string;
   source: PriceSource;
   batchId: string | null;
-  product: { id: string; sku: string; brand: string; ref: string; position: string | null; side: string | null };
+  product: { id: string; sku: string; brand: string; ref: string; category: string; application: string; position: string | null; side: string | null };
   oldValues: Record<string, number | null | undefined>;
   newValues: Record<string, number | null | undefined>;
   user: string;
