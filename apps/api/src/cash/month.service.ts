@@ -21,7 +21,7 @@ import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertEditableDay, today } from './cash.service';
+import { assertEditableDay, today } from './cash-rules';
 import { endOfDay, startOfDay } from '../common/day-range';
 import { assertFunds, readSettings, type Db } from './cash-ledger';
 
