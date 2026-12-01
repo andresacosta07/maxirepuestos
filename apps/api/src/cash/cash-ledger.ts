@@ -1,5 +1,6 @@
+import { UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { formatSaleCode } from '@maxi/shared';
+import { addDays, bogotaDay, formatSaleCode, insufficientFunds } from '@maxi/shared';
 
 export type Db = Prisma.TransactionClient;
 
@@ -34,6 +35,26 @@ export async function balancesAtStartOf(db: Db, openingDate: string, day: string
   });
   for (const row of entries) add(balances, row.accountId, row._sum.amount ?? 0);
   return balances;
+}
+
+/**
+ * SIN SALDO NO SALE PLATA (decisión del usuario 2026-12-01). `outflows` = lo que va a salir de cada cuenta (positivo) con un
+ * movimiento del `day`. Lo que tiene la cuenta es lo MENOR entre su saldo al final de ese día y su saldo de hoy (todo lo
+ * registrado hasta ahora), para que ni ese día ni hoy queden en negativo. Se llama dentro de la MISMA transacción que guarda la
+ * salida, antes de guardarla. El cierre del día no pasa por aquí: lo que importa ahí es lo contado.
+ */
+export async function assertFunds(db: Db, openingDate: string, day: string, outflows: ReadonlyMap<string, number>): Promise<void> {
+  if (outflows.size === 0) return;
+  const today = bogotaDay(new Date());
+  const endOfThatDay = await balancesAtStartOf(db, openingDate, addDays(day, 1));
+  const now = day >= today ? endOfThatDay : await balancesAtStartOf(db, openingDate, addDays(today, 1));
+  const accounts = await db.paymentAccount.findMany({ where: { id: { in: [...outflows.keys()] } }, select: { id: true, name: true } });
+  const names = new Map(accounts.map((a) => [a.id, a.name]));
+  for (const [accountId, amount] of outflows) {
+    const available = Math.min(endOfThatDay.get(accountId) ?? 0, now.get(accountId) ?? 0);
+    const problem = insufficientFunds(names.get(accountId) ?? 'La cuenta', available, amount);
+    if (problem) throw new UnprocessableEntityException(problem);
+  }
 }
 
 /** Sale payments that reached each account during `day` (a Mercado Libre payment arrives minus the marketplace's commission). */

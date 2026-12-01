@@ -14,6 +14,11 @@ import {
   daysBetween,
   expectedBalance,
   isSaturday,
+  joinTransfers,
+  outflowsByAccount,
+  transferNote,
+  type CashTransfersQuery,
+  type TransferList,
   type CashCloseInput,
   type CashEntryCreateInput,
   type CashSetupInput,
@@ -24,7 +29,7 @@ import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { balancesAtStartOf, marketplaceFeesOfDay, paymentsOfDay, readSettings, workOfDay, type Db } from './cash-ledger';
+import { assertFunds, balancesAtStartOf, marketplaceFeesOfDay, paymentsOfDay, readSettings, workOfDay, type Db } from './cash-ledger';
 
 type Settings = Awaited<ReturnType<typeof readSettings>>;
 
@@ -54,13 +59,17 @@ export async function closedMonthOf(db: Db, day: string): Promise<string | null>
   return month?.status === 'CLOSED' ? `El ${day} es de un mes ya cerrado (${day.slice(0, 7)}): reabre primero el cierre de ese mes` : null;
 }
 
-/** `latest`: el último día que se puede usar (hoy; el cierre de mes puede usar mañana cuando se cierra el último día del mes). */
-export async function assertEditableDay(db: Db, settings: Settings, day: string, latest: string = today()): Promise<void> {
+/**
+ * `latest`: el último día que se puede usar (hoy; el cierre de mes puede usar mañana cuando se cierra el último día del mes).
+ * Devuelve el inicio de los libros (ya validado).
+ */
+export async function assertEditableDay(db: Db, settings: Settings, day: string, latest: string = today()): Promise<string> {
   if (!settings.openingDate) throw new UnprocessableEntityException('Primero escribe los saldos iniciales');
   if (day < settings.openingDate) throw new UnprocessableEntityException('Ese día es anterior al inicio de los libros');
   if (day > latest) throw new UnprocessableEntityException('No se pueden registrar movimientos de un día que aún no llega');
   const row = await db.cashDay.findUnique({ where: { day }, select: { status: true } });
   if (row?.status === 'CLOSED') throw new UnprocessableEntityException('Ese día está cerrado. Reábrelo para corregirlo');
+  return settings.openingDate;
 }
 
 @Injectable()
@@ -286,7 +295,7 @@ export class CashService {
     const userId = await this.actor.getId();
     await guarded(() =>
       this.prisma.$transaction(async (tx) => {
-        await assertEditableDay(tx, await readSettings(tx), input.day);
+        const openingDate = await assertEditableDay(tx, await readSettings(tx), input.day);
         // Un gasto siempre sale del efectivo.
         const account =
           input.type === 'EXPENSE'
@@ -296,6 +305,7 @@ export class CashService {
           throw new UnprocessableEntityException(input.type === 'EXPENSE' ? 'No hay una cuenta de efectivo activa' : 'La cuenta no existe o está desactivada');
 
         const amount = input.type === 'DISCREPANCY' ? input.amount : -input.amount;
+        await assertFunds(tx, openingDate, input.day, outflowsByAccount([{ accountId: account.id, amount }]));
         const created = await tx.cashEntry.create({
           data: { day: input.day, type: input.type, accountId: account.id, amount, note: input.note, source: 'MANUAL', createdById: userId },
           select: { id: true },
@@ -321,12 +331,13 @@ export class CashService {
     const userId = await this.actor.getId();
     await guarded(() =>
       this.prisma.$transaction(async (tx) => {
-        await assertEditableDay(tx, await readSettings(tx), input.day);
+        const openingDate = await assertEditableDay(tx, await readSettings(tx), input.day);
         const found = await tx.paymentAccount.findMany({
           where: { id: { in: [input.fromAccountId, input.toAccountId] }, isActive: true },
           select: { id: true, name: true },
         });
         if (found.length !== 2) throw new UnprocessableEntityException('Alguna cuenta no existe o está desactivada');
+        await assertFunds(tx, openingDate, input.day, new Map([[input.fromAccountId, input.amount]]));
         const name = (id: string) => found.find((a) => a.id === id)?.name ?? '';
         const groupId = randomUUID();
         const note = input.note ?? `Traslado de ${name(input.fromAccountId)} a ${name(input.toAccountId)}`;
@@ -343,6 +354,53 @@ export class CashService {
     return this.dayView(input.day);
   }
 
+  /**
+   * REGISTRO DE TRASLADOS (decisión del usuario 2026-12-01): los traslados del período, del más reciente al más antiguo, cada uno
+   * en UNA fila (origen → destino). Incluye los anulados, marcados con quién, cuándo y por qué; el total cuenta solo los vigentes.
+   */
+  async transfers(query: CashTransfersQuery): Promise<TransferList> {
+    const legs = await this.prisma.cashEntry.findMany({
+      where: { type: 'TRANSFER', day: { gte: query.from, lte: query.to } },
+      orderBy: [{ day: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+      select: {
+        type: true,
+        groupId: true,
+        amount: true,
+        day: true,
+        note: true,
+        createdAt: true,
+        voidedAt: true,
+        voidedById: true,
+        voidReason: true,
+        account: { select: { id: true, name: true } },
+        createdBy: { select: { name: true } },
+      },
+    });
+    const voiders = [...new Set(legs.flatMap((leg) => (leg.voidedById ? [leg.voidedById] : [])))];
+    const names = new Map((await this.prisma.user.findMany({ where: { id: { in: voiders } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+    const items = joinTransfers(legs).flatMap((row) => {
+      if (row.kind !== 'transfer' || !row.from.groupId) return [];
+      const { from, to } = row;
+      return [
+        {
+          groupId: row.from.groupId,
+          day: from.day,
+          from: from.account,
+          to: to.account,
+          amount: to.amount,
+          note: transferNote(from.note, from.account.name, to.account.name),
+          createdBy: from.createdBy.name,
+          createdAt: from.createdAt.toISOString(),
+          voided: from.voidedAt
+            ? { at: from.voidedAt.toISOString(), by: from.voidedById ? (names.get(from.voidedById) ?? null) : null, reason: from.voidReason }
+            : null,
+        },
+      ];
+    });
+    const valid = items.filter((t) => t.voided === null);
+    return { from: query.from, to: query.to, items, total: { count: valid.length, amount: valid.reduce((sum, t) => sum + t.amount, 0) } };
+  }
+
   /** Deshace un movimiento escrito a mano (las dos patas de una transferencia). El registro queda, marcado como anulado. */
   async voidEntry(id: string, reason: string, ip?: string) {
     const userId = await this.actor.getId();
@@ -354,7 +412,13 @@ export class CashService {
         if (entry.type === 'BILL_PAYMENT') throw new UnprocessableEntityException('Un pago de factura se anula desde Cuentas por pagar');
         if (entry.source === 'MONTH') throw new UnprocessableEntityException('Este pago lo hizo el cierre de mes: reabre el mes para corregirlo');
         if (entry.source !== 'MANUAL') throw new UnprocessableEntityException('Este movimiento lo hizo el cierre del día: reabre el día para corregirlo');
-        await assertEditableDay(tx, await readSettings(tx), entry.day);
+        const openingDate = await assertEditableDay(tx, await readSettings(tx), entry.day);
+        // Anular lo que ENTRÓ (la pata que recibió un traslado, un ajuste positivo) saca esa plata de la cuenta: también exige saldo.
+        const legs = await tx.cashEntry.findMany({
+          where: entry.groupId ? { groupId: entry.groupId, voidedAt: null } : { id },
+          select: { accountId: true, amount: true },
+        });
+        await assertFunds(tx, openingDate, entry.day, outflowsByAccount(legs.map((leg) => ({ accountId: leg.accountId, amount: -leg.amount }))));
         await tx.cashEntry.updateMany({
           where: entry.groupId ? { groupId: entry.groupId, voidedAt: null } : { id },
           data: { voidedAt: new Date(), voidedById: userId, voidReason: reason },

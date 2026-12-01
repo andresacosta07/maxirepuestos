@@ -36,7 +36,8 @@ describe('cierre de mes', () => {
 
   before(async () => {
     app = await startTestApp();
-    for (const name of ['Efectivo', 'Cuenta Juan', 'Mercado Libre']) id[name] = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name } })).id;
+    for (const name of ['Efectivo', 'Cuenta Juan', 'Mercado Libre', 'Nequi Arturo'])
+      id[name] = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name } })).id;
     await app.request('POST', '/sales-config/mechanics', { name: 'Carlos' });
 
     // Ventas hechas ahora, pero con fecha del 30 de octubre, para que octubre tenga utilidad que repartir.
@@ -189,6 +190,13 @@ describe('cierre de mes', () => {
     );
     assert.equal((await post({ sellerPay: { accountId: 'no-existe', amount: 600000 }, owner: [{ accountId: cash, amount: 641000 }] })).status, 422);
     assert.equal((await post({ sellerPay: { accountId: cash, amount: 0 }, owner: [] })).status, 400);
+    // Sin saldo no sale plata (2026-12-01): Nequi Arturo no tiene nada.
+    const empty = await app.request<{ message: string }>('POST', `/cash/months/${MONTH}/close`, {
+      sellerPay: { accountId: acc('Nequi Arturo'), amount: 600000 },
+      owner: [{ accountId: cash, amount: 641000 }],
+    });
+    assert.equal(empty.status, 422, 'el pago al vendedor no puede salir de una cuenta sin saldo');
+    assert.match(empty.body.message, /^Nequi Arturo no tiene saldo suficiente/);
   });
 
   it('cierra el mes: paga al vendedor y a los dueños desde las cuentas elegidas y el activo baja en lo pagado', async () => {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { PAYABLE_KINDS, PAYABLE_KIND_LABELS, PAYABLE_STATUS_LABELS, formatCop, type Payable, type PayableKind } from '@maxi/shared';
+import { PAYABLE_KINDS, PAYABLE_KIND_LABELS, PAYABLE_STATUS_LABELS, formatCop, insufficientFunds, type Payable, type PayableKind } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
@@ -147,7 +147,7 @@ export function PayableFormDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Pagar (todo o parte de) una factura: la cuenta se elige SIEMPRE y la pantalla avisa si no le alcanza. */
+/** Pagar (todo o parte de) una factura: la cuenta se elige SIEMPRE y, si no le alcanza, no deja pagar (sin saldo no sale plata). */
 export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableItem; accounts: PayablesList['accounts']; today: string; onClose: () => void }) {
   const { pay } = usePayableActions();
   const toast = useToast();
@@ -162,7 +162,16 @@ export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableIte
   const value = Number(amount) || 0;
   const account = accounts.find((a) => a.id === accountId);
   const difference = value - bill.balance;
-  const valid = accountId !== '' && value > 0 && (settle || value <= bill.balance) && day !== '' && day <= today && (!invoiceDate || invoiceDate <= today);
+  // Sin saldo no sale plata (2026-12-01): la API lo exige; aquí se avisa antes de guardar.
+  const fundsProblem = account && value > 0 ? insufficientFunds(account.name, account.balance, value) : null;
+  const valid =
+    fundsProblem === null &&
+    accountId !== '' &&
+    value > 0 &&
+    (settle || value <= bill.balance) &&
+    day !== '' &&
+    day <= today &&
+    (!invoiceDate || invoiceDate <= today);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -239,8 +248,10 @@ export function PayDialog({ bill, accounts, today, onClose }: { bill: PayableIte
         {!settle && value > bill.balance && (
           <p className="text-xs font-medium text-danger">Un abono no puede superar lo que falta. Si el valor real cambió, marca «queda saldada».</p>
         )}
-        {account && value > account.balance && (
-          <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">Ojo: esa cuenta tiene {formatCop(account.balance)} y quedaría en negativo.</p>
+        {fundsProblem && (
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
+            {fundsProblem}
+          </p>
         )}
         {isInvoice && <InvoiceDateField id="pay-invoice-date" value={invoiceDate} onChange={setInvoiceDate} />}
         <Field id="pay-note" label="Nota (opcional)">

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CashOverview, CloseRow, DayView, MonthRow, MonthView } from '@maxi/shared';
+import type { CashOverview, CloseRow, DayView, MonthRow, MonthView, TransferList } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 
@@ -36,6 +36,13 @@ export const useCashDay = (day: string | null) =>
 export const useCashMonth = (month: string) =>
   useQuery({ queryKey: ['cash', 'month', month], queryFn: () => api.get<MonthView>(`/cash/months/${month}`), ...LIVE });
 export const useCashMonths = () => useQuery({ queryKey: ['cash', 'months'], queryFn: () => api.get<MonthRow[]>('/cash/months') });
+/** El registro de traslados de un período (está bajo 'cash': cada cambio de la caja lo refresca). */
+export const useCashTransfers = (from: string, to: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['cash', 'transfers', from, to],
+    queryFn: () => api.get<TransferList>(`/cash/transfers?${new URLSearchParams({ from, to }).toString()}`),
+    enabled,
+  });
 export const useCashCloses = () => useQuery({ queryKey: ['cash', 'closes'], queryFn: () => api.get<CloseRow[]>('/cash/closes') });
 
 export interface CloseBody {

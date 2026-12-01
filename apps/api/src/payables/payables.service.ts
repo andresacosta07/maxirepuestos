@@ -30,7 +30,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { assertEditableDay, today } from '../cash/cash.service';
-import { balancesAtStartOf, endOfDay, readSettings, startOfDay } from '../cash/cash-ledger';
+import { assertFunds, balancesAtStartOf, endOfDay, readSettings, startOfDay } from '../cash/cash-ledger';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { withoutEstimateMark } from '../purchasing/receipt-debt';
@@ -272,7 +272,8 @@ export class PayablesService {
           const account = await tx.paymentAccount.findFirst({ where: { id: input.accountId, isActive: true }, select: { id: true } });
           if (!account) throw new UnprocessableEntityException('La cuenta no existe o está desactivada');
           const day = input.day ?? today();
-          await assertEditableDay(tx, await readSettings(tx), day);
+          const openingDate = await assertEditableDay(tx, await readSettings(tx), day);
+          await assertFunds(tx, openingDate, day, new Map([[account.id, input.amount]]));
 
           const paidTotal = row.paidTotal + input.amount;
           // Saldar: el valor real de la factura es lo pagado (el estimado queda en la auditoría).

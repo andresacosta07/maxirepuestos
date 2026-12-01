@@ -18,7 +18,7 @@ export const CASH_TOUR: readonly TourStep[] = [
   {
     target: 'cash-day',
     title: 'Movimientos y cierre automático',
-    body: 'Con los botones «+» registras gastos (siempre salen del efectivo), traslados entre cuentas, comisiones (como las de Mercado Libre) y retiros. Al cerrar, el sistema descuenta solo el pago al mecánico, el almuerzo y las devoluciones de ventas anuladas.',
+    body: 'Con los botones «+» registras gastos (siempre salen del efectivo), traslados entre cuentas, comisiones (como las de Mercado Libre) y retiros. Si la cuenta no tiene saldo suficiente, no deja sacar la plata. Al cerrar, el sistema descuenta solo el pago al mecánico, el almuerzo y las devoluciones de ventas anuladas.',
   },
   {
     target: 'cash-day',
@@ -27,8 +27,8 @@ export const CASH_TOUR: readonly TourStep[] = [
   },
   {
     target: 'cash-tabs',
-    title: 'Cierres y descuadre',
-    body: 'Aquí ves los días cerrados y el detalle del descuadre acumulado. Solo el último día cerrado se puede reabrir, con un motivo, para corregirlo.',
+    title: 'Cierres, descuadre y traslados',
+    body: 'Aquí ves los días cerrados y el detalle del descuadre acumulado (solo el último día cerrado se puede reabrir, con un motivo). En «Traslados» está el registro de toda la plata que pasó de una cuenta a otra, por fechas.',
   },
   {
     target: 'cash-month',

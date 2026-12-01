@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { formatCop } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
-import { useCashActions, type CashAccount } from './cashQueries';
-
-export type EntryKind = 'EXPENSE' | 'FEE' | 'WITHDRAWAL' | 'DISCREPANCY' | 'TRANSFER';
+import { dayBalance, entryFundsProblem, type EntryKind } from './cashMath';
+import { useCashActions, type DayAccount } from './cashQueries';
 
 const COPY: Record<EntryKind, { title: string; help: string; noteLabel: string }> = {
   EXPENSE: { title: 'Registrar un gasto', help: 'Un gasto del día (agua, bolsas, aseo…). Siempre sale del efectivo.', noteLabel: 'En qué se gastó' },
@@ -29,7 +29,8 @@ const COPY: Record<EntryKind, { title: string; help: string; noteLabel: string }
 interface Props {
   kind: EntryKind;
   day: string;
-  accounts: CashAccount[];
+  /** Las cuentas del día, con lo que tiene cada una (para avisar si no alcanza). */
+  accounts: DayAccount[];
   onClose: () => void;
 }
 
@@ -44,7 +45,7 @@ function AccountSelect({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  accounts: CashAccount[];
+  accounts: DayAccount[];
 }) {
   return (
     <div>
@@ -55,7 +56,7 @@ function AccountSelect({
         <option value="">Elige una cuenta</option>
         {accounts.map((a) => (
           <option key={a.id} value={a.id}>
-            {a.name}
+            {a.name} · {formatCop(dayBalance(a))}
           </option>
         ))}
       </select>
@@ -79,7 +80,10 @@ export function CashEntryDialog({ kind, day, accounts, onClose }: Props) {
   const value = Number(amount) || 0;
   const needsAccount = kind === 'FEE' || kind === 'WITHDRAWAL' || kind === 'DISCREPANCY';
   const noteRequired = kind !== 'TRANSFER';
+  const fundsProblem = entryFundsProblem(kind, active, { accountId, amount: value, subtracts: sign === 'MINUS' });
+  const cash = active.find((a) => a.kind === 'CASH');
   const valid =
+    fundsProblem === null &&
     value > 0 &&
     (!needsAccount || accountId !== '') &&
     (kind !== 'TRANSFER' || (accountId !== '' && toAccountId !== '' && accountId !== toAccountId)) &&
@@ -117,7 +121,10 @@ export function CashEntryDialog({ kind, day, accounts, onClose }: Props) {
       }
     >
       <form id="cash-entry-form" onSubmit={submit} className="space-y-4" noValidate>
-        <p className="text-sm text-muted">{copy.help}</p>
+        <p className="text-sm text-muted">
+          {copy.help}
+          {kind === 'EXPENSE' && cash && <> Hay {formatCop(dayBalance(cash))} en el efectivo.</>}
+        </p>
         {kind === 'TRANSFER' ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <AccountSelect id="ce-from" label="Sale de" value={accountId} onChange={setAccountId} accounts={active} />
@@ -151,6 +158,11 @@ export function CashEntryDialog({ kind, day, accounts, onClose }: Props) {
           </label>
           <input id="ce-note" className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </div>
+        {fundsProblem && (
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
+            {fundsProblem}
+          </p>
+        )}
         {mutation.isError && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
             {mutation.error.message}

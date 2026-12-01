@@ -7,6 +7,7 @@ import {
   monthFirstDay,
   monthLastDay,
   monthUtility,
+  outflowsByAccount,
   ownerPayOf,
   shareOut,
   type MonthCloseInput,
@@ -21,7 +22,7 @@ import { ActorService } from '../auth/actor.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertEditableDay, today } from './cash.service';
-import { endOfDay, readSettings, startOfDay, type Db } from './cash-ledger';
+import { assertFunds, endOfDay, readSettings, startOfDay, type Db } from './cash-ledger';
 
 const groupOf = (month: string): string => `MONTH:${month}`;
 
@@ -163,7 +164,7 @@ export class MonthService {
           const blocked = await closeBlock(tx, month, settings.openingDate);
           if (blocked) throw new UnprocessableEntityException(blocked);
           const day = payoutDay(month);
-          await assertEditableDay(tx, settings, day, day);
+          const openingDate = await assertEditableDay(tx, settings, day, day);
 
           const figures = await figuresOf(tx, month);
           const utility = monthUtility(figures);
@@ -216,6 +217,8 @@ export class MonthService {
               note: `Pago a los dueños · cierre de ${month}`,
             })),
           ];
+          // Sin saldo no sale plata (2026-12-01): cada cuenta debe tener lo que se paga desde ella.
+          await assertFunds(tx, openingDate, day, outflowsByAccount(entries));
           if (entries.length > 0) await tx.cashEntry.createMany({ data: entries });
 
           const data = {

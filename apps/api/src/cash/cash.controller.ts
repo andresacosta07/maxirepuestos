@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   cashCloseSchema,
   cashDayParamSchema,
@@ -7,6 +7,7 @@ import {
   cashSettingsUpdateSchema,
   cashSetupSchema,
   cashTransferSchema,
+  cashTransfersQuerySchema,
   cashVoidSchema,
   monthCloseSchema,
   monthParamSchema,
@@ -15,6 +16,7 @@ import {
   type CashSettingsUpdateInput,
   type CashSetupInput,
   type CashTransferInput,
+  type CashTransfersQuery,
   type CashVoidInput,
   type MonthCloseInput,
 } from '@maxi/shared';
@@ -44,6 +46,12 @@ export class CashController {
   @Get('closes')
   closes() {
     return this.cash.closes();
+  }
+
+  /** El registro de traslados entre cuentas de un período (?from=AAAA-MM-DD&to=AAAA-MM-DD). */
+  @Get('transfers')
+  transfers(@Query(new ZodValidationPipe(cashTransfersQuerySchema)) query: CashTransfersQuery) {
+    return this.cash.transfers(query);
   }
 
   @Post('setup')

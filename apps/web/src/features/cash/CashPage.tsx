@@ -9,14 +9,17 @@ import { Difference } from './CashCount';
 import { CashDayPanel } from './CashDayPanel';
 import { CashHistory } from './CashHistory';
 import { CashSetup } from './CashSetup';
+import { CashTransfers } from './CashTransfers';
 import { MonthPanel } from './MonthPanel';
 import { useCashActions, useCashOverview, type ConfiguredOverview } from './cashQueries';
 
 const TABS = [
   { id: 'day', label: 'Cierre del día' },
   { id: 'history', label: 'Cierres y descuadre' },
+  { id: 'transfers', label: 'Traslados' },
   { id: 'month', label: 'Cierre de mes' },
 ] as const;
+type TabId = (typeof TABS)[number]['id'];
 
 function LunchDialog({ current, onClose }: { current: number; onClose: () => void }) {
   const { updateLunch } = useCashActions();
@@ -121,7 +124,7 @@ function Summary({ overview, onLunch }: { overview: ConfiguredOverview; onLunch:
 /** Cierre de caja (administrator only): the daily cuadre of the cash and every account, with the accumulated discrepancy. */
 export function CashPage() {
   const overview = useCashOverview();
-  const [tab, setTab] = useState<'day' | 'history' | 'month'>('day');
+  const [tab, setTab] = useState<TabId>('day');
   const [picked, setPicked] = useState<string | null>(null);
   const [lunchOpen, setLunchOpen] = useState(false);
   const data = overview.data;
@@ -144,7 +147,7 @@ export function CashPage() {
         <>
           <Summary overview={data} onLunch={() => setLunchOpen(true)} />
           <div data-tour="cash-tabs">
-            <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as 'day' | 'history' | 'month')} label="Secciones del cierre" idPrefix="cash" />
+            <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as TabId)} label="Secciones del cierre" idPrefix="cash" />
           </div>
           {tab === 'day' ? (
             <CashDayPanel overview={data} day={picked ?? (data.nextDay <= data.today ? data.nextDay : data.today)} onDayChange={setPicked} />
@@ -156,6 +159,8 @@ export function CashPage() {
                 setTab('day');
               }}
             />
+          ) : tab === 'transfers' ? (
+            <CashTransfers overview={data} />
           ) : (
             <MonthPanel overview={data} />
           )}
