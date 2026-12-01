@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { OPEN_ORDER_STATUSES, shortfall, stockStatus, type MovementEntry, type MovementType, type Product } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, linePending, needsRestock, shortfall, stockStatus, type MovementEntry, type MovementType, type Product } from '@maxi/shared';
 
 /** Columnas que leen las pantallas de producto. Las respuestas se arman de aquí con una lista blanca explícita. */
 export const PRODUCT_SELECT = {
@@ -46,7 +46,7 @@ export type ProductRow = Prisma.ProductGetPayload<{ select: typeof PRODUCT_SELEC
 export function pendingOrders(row: ProductRow) {
   const orders = row.orderLines
     // Una línea que el proveedor no completará ya no tiene nada pendiente.
-    .map((l) => ({ orderId: l.order.id, number: l.order.number, pending: l.isClosed ? 0 : l.quantityOrdered - l.quantityReceived }))
+    .map((l) => ({ orderId: l.order.id, number: l.order.number, pending: linePending(l) }))
     .filter((o) => o.pending > 0);
   return { onOrder: orders.reduce((sum, o) => sum + o.pending, 0), orders };
 }
@@ -54,6 +54,7 @@ export function pendingOrders(row: ProductRow) {
 /** El producto para el ADMINISTRADOR (con costos). El tipo `Product` de packages/shared es el mismo que usa la web. */
 export function serializeProduct(row: ProductRow): Product {
   const { onOrder, orders } = pendingOrders(row);
+  const status = stockStatus(row.stockOnHand, row.stockMin, row.targetStock);
   return {
     id: row.id,
     sku: row.sku,
@@ -77,9 +78,10 @@ export function serializeProduct(row: ProductRow): Product {
     stockOnHand: row.stockOnHand,
     stockMin: row.stockMin,
     targetStock: row.targetStock,
-    stockStatus: stockStatus(row.stockOnHand, row.stockMin, row.targetStock),
+    stockStatus: status,
     shortfall: shortfall(row.stockOnHand, row.targetStock),
-    lowStock: row.stockOnHand <= 0 || row.stockOnHand < row.stockMin,
+    // La alerta de reabastecimiento: la misma regla de shared (agotado o por debajo del mínimo).
+    lowStock: needsRestock(status),
     // Unidades que faltan por llegar de pedidos abiertos (0 = sin pedido).
     onOrder,
     openOrders: orders.map((o) => ({ id: o.orderId, number: o.number, pending: o.pending })),

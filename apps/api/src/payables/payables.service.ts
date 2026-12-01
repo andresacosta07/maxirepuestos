@@ -30,7 +30,8 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { assertEditableDay, today } from '../cash/cash.service';
-import { assertFunds, balancesAtStartOf, endOfDay, readSettings, startOfDay } from '../cash/cash-ledger';
+import { assertFunds, balancesAtStartOf, readSettings } from '../cash/cash-ledger';
+import { endOfDay, startOfDay } from '../common/day-range';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { withoutEstimateMark } from '../purchasing/receipt-debt';

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { OPEN_ORDER_STATUSES, stockStatus, type SellerProduct, type SellerProductDetail, type SellerProductQuery } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, pendingOf, stockStatus, type SellerProduct, type SellerProductDetail, type SellerProductQuery } from '@maxi/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildProductWhere, productRefs } from './product-helpers';
 
@@ -32,8 +32,7 @@ const SELLER_SELECT = {
 type SellerRow = Prisma.ProductGetPayload<{ select: typeof SELLER_SELECT }>;
 
 /** Unidades que faltan por llegar de pedidos abiertos. */
-const unitsOnOrder = (row: SellerRow): number =>
-  row.orderLines.reduce((sum, l) => sum + (l.isClosed ? 0 : Math.max(0, l.quantityOrdered - l.quantityReceived)), 0);
+const unitsOnOrder = (row: SellerRow): number => pendingOf(row.orderLines);
 
 /**
  * Lista blanca explícita de lo que el vendedor ve en la lista (sin proveedor: solo aparece en el detalle). El tipo

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { closedMonthOf } from '../src/cash/cash.service';
-import { safeCell } from '../src/inventory/export.service';
+import { safeCell } from '../src/common/safe-cell';
 import { createProduct } from './helpers/factories';
 import { startTestApp, type TestApp } from './helpers/test-app';
 

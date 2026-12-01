@@ -19,6 +19,7 @@ import {
   type Suggestion,
   type Suggestions,
   type SuggestionsQuery,
+  linePending,
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
@@ -87,7 +88,7 @@ function serializeOrder(row: OrderRow): OrderDetail {
       side: p.side?.name ?? null,
       quantityOrdered: l.quantityOrdered,
       quantityReceived: l.quantityReceived,
-      pending: l.isClosed ? 0 : Math.max(l.quantityOrdered - l.quantityReceived, 0),
+      pending: linePending(l),
       isClosed: l.isClosed,
       unitCost: l.unitCost,
       stockOnHand: p.stockOnHand,

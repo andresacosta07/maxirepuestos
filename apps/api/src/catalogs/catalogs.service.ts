@@ -12,7 +12,8 @@ import {
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
-import { guarded, parseWith } from '../common/prisma-errors';
+import { guarded } from '../common/prisma-errors';
+import { parseWith } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Tx = Prisma.TransactionClient;

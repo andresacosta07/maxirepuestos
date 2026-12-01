@@ -6,7 +6,6 @@ import {
   bulkStockMinSchema,
   paginationQuerySchema,
   productCreateSchema,
-  productIdParamSchema,
   productListQuerySchema,
   productUpdateSchema,
   type BulkPricingApplyInput,
@@ -19,13 +18,13 @@ import {
   type ProductUpdateInput,
 } from '@maxi/shared';
 import type { Request, Response } from 'express';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { BulkService } from './bulk.service';
 import { ExportService } from './export.service';
 import { ProductsService } from './products.service';
 import { StockService } from './stock.service';
 
-const idPipe = new ZodValidationPipe(productIdParamSchema.shape.id);
 const pagePipe = new ZodValidationPipe(paginationQuerySchema);
 
 @Controller('products')

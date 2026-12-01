@@ -1,11 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
 import { pinResetSchema, userCreateSchema, userUpdateSchema, type PinResetInput, type UserCreateInput, type UserUpdateInput } from '@maxi/shared';
 import type { Request } from 'express';
-import { z } from 'zod';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { UsersService } from './users.service';
-
-const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
 
 /** Managing people is for administrators only (the default for every route). */
 @Controller('users')

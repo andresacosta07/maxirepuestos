@@ -1,16 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { STOCK_STATUS_LABELS, formatOrderCode, type ProductFilter } from '@maxi/shared';
+import { safeCell } from '../common/safe-cell';
 import { ProductsService } from './products.service';
 
 type Row = Record<string, string | number | boolean | null>;
-
-const FORMULA_START = /^[=+\-@\t\r]/;
-
-/** Spreadsheet formula injection: a text cell that starts with = + - @ must not be read as a formula. */
-export function safeCell(value: string | null): string | null {
-  return value !== null && FORMULA_START.test(value) ? `'${value}` : value;
-}
 
 const COLUMNS: ReadonlyArray<{ header: string; key: string; width: number; style?: 'money' | 'percent' }> = [
   { header: 'SKU', key: 'sku', width: 14 },

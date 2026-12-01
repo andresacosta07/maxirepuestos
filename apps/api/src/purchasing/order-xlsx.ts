@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { ORDER_STATUS_LABELS, STOCK_STATUS_LABELS, TIME_ZONE, normalizeKey, shortfall, type OrderStatus, type StockStatus } from '@maxi/shared';
-import { safeCell } from '../inventory/export.service';
+import { safeCell } from '../common/safe-cell';
 
 export interface OrderLineView {
   sku: string;

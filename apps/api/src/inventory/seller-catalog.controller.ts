@@ -1,10 +1,9 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { productIdParamSchema, sellerProductQuerySchema, type SellerProductQuery } from '@maxi/shared';
+import { sellerProductQuerySchema, type SellerProductQuery } from '@maxi/shared';
 import { Roles } from '../auth/decorators';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SellerCatalogService } from './seller-catalog.service';
-
-const idPipe = new ZodValidationPipe(productIdParamSchema.shape.id);
 
 /** Read-only product lookup for the salesperson (and the admin): no costs, discounts, VAT or profit. */
 @Roles('ADMIN', 'VENDEDOR')

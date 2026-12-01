@@ -18,8 +18,9 @@ import {
   type DashboardTopProduct,
   type DashSale,
   type ProductSales,
+  pendingOf,
 } from '@maxi/shared';
-import { endOfDay, startOfDay } from '../cash/cash-ledger';
+import { endOfDay, startOfDay } from '../common/day-range';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Cuántos repuestos se muestran en cada lista del tablero. */
@@ -66,7 +67,7 @@ const toProduct = (p: ProductRow): DashboardProduct => ({
 });
 
 /** Unidades que faltan por llegar de pedidos abiertos (una línea cerrada ya no espera nada). */
-const onOrderOf = (p: ProductRow): number => p.orderLines.reduce((sum, l) => sum + (l.isClosed ? 0 : Math.max(0, l.quantityOrdered - l.quantityReceived)), 0);
+const onOrderOf = (p: ProductRow): number => pendingOf(p.orderLines);
 
 /**
  * TABLERO (solo administrador): valor de la mercancía, ventas del período contra el anterior, ventas por categoría con su

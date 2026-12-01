@@ -1,6 +1,5 @@
-import { BadRequestException, ConflictException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { ZodType } from 'zod';
 
 /**
  * Turns database errors into clear Spanish messages.
@@ -24,16 +23,4 @@ export async function guarded<T>(operation: () => Promise<T>, duplicateMessage?:
   } catch (error) {
     throw toHttpError(error, duplicateMessage);
   }
-}
-
-/** Same format as ZodValidationPipe, for bodies validated inside a service. */
-export function parseWith<T>(schema: ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    throw new BadRequestException({
-      message: 'Datos inválidos',
-      errors: result.error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })),
-    });
-  }
-  return result.data;
 }

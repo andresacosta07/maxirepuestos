@@ -1,12 +1,9 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { addDays, bogotaDay, formatSaleCode, insufficientFunds } from '@maxi/shared';
+import { endOfDay, startOfDay } from '../common/day-range';
 
 export type Db = Prisma.TransactionClient;
-
-// Colombia has no daylight saving time: Bogotá is always UTC-5.
-export const startOfDay = (day: string): Date => new Date(`${day}T00:00:00.000-05:00`);
-export const endOfDay = (day: string): Date => new Date(`${day}T23:59:59.999-05:00`);
 
 /** The settings row always exists (the migration creates it). */
 export const readSettings = (db: Db) => db.cashSettings.upsert({ where: { id: 'main' }, update: {}, create: { id: 'main' } });

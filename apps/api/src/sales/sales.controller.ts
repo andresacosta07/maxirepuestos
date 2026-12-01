@@ -17,10 +17,9 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Roles } from '../auth/decorators';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SalesService } from './sales.service';
-
-const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
 
 /**
  * La verificación de precio muestra la utilidad (con ella se puede deducir el costo): tiene su propio límite por dirección,

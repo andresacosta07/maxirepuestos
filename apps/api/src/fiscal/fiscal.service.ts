@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { bogotaDay, buildFiscalBook, monthFirstDay, monthLastDay, type FiscalAmount, type FiscalBook } from '@maxi/shared';
-import { endOfDay, startOfDay } from '../cash/cash-ledger';
-import { safeCell } from '../inventory/export.service';
+import { endOfDay, startOfDay } from '../common/day-range';
+import { safeCell } from '../common/safe-cell';
 import { PrismaService } from '../prisma/prisma.service';
 
 const MONTHS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];

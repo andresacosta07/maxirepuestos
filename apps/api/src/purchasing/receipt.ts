@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { OPEN_ORDER_STATUSES, type OrderStatus } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, linePending, type OrderStatus } from '@maxi/shared';
 
 type Tx = Prisma.TransactionClient;
 
@@ -33,7 +33,7 @@ export async function applyReceipt(tx: Tx, productId: string, quantity: number, 
 
   for (const line of lines) {
     if (remaining <= 0) break;
-    const pending = line.isClosed ? 0 : line.quantityOrdered - line.quantityReceived;
+    const pending = linePending(line);
     if (pending <= 0) continue;
     const take = Math.min(pending, remaining);
     await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { quantityReceived: { increment: take } } });

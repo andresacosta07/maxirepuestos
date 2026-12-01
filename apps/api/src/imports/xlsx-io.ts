@@ -16,7 +16,7 @@ import {
   type LegacyRole,
   type RawRow,
 } from '@maxi/shared';
-import { safeCell } from '../inventory/export.service';
+import { safeCell } from '../common/safe-cell';
 
 export interface SheetRow {
   /** Número de fila en el Excel (en la plantilla el encabezado es la fila 1). */

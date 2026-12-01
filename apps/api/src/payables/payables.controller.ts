@@ -18,11 +18,9 @@ import {
   type RecurringUpdateInput,
 } from '@maxi/shared';
 import type { Request } from 'express';
-import { z } from 'zod';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PayablesService } from './payables.service';
-
-const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
 
 /** Bills to pay: administrator only (no @Roles: denied by default to salespeople). */
 @Controller('payables')

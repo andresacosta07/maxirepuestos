@@ -21,14 +21,13 @@ import {
   type MonthCloseInput,
 } from '@maxi/shared';
 import type { Request } from 'express';
-import { z } from 'zod';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CashService } from './cash.service';
 import { MonthService } from './month.service';
 
 const dayPipe = new ZodValidationPipe(cashDayParamSchema);
 const monthPipe = new ZodValidationPipe(monthParamSchema);
-const idPipe = new ZodValidationPipe(z.string().trim().min(1).max(64));
 
 /** The daily close is for the administrator only (no @Roles: denied by default to salespeople). */
 @Controller('cash')

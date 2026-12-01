@@ -1,6 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
-  orderIdParamSchema,
   orderListQuerySchema,
   purchaseOrderCreateSchema,
   purchaseOrderReceiveSchema,
@@ -11,10 +10,9 @@ import {
   type SuggestionsQuery,
 } from '@maxi/shared';
 import type { Request, Response } from 'express';
+import { idPipe } from '../common/id-pipe';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PurchasingService } from './purchasing.service';
-
-const idPipe = new ZodValidationPipe(orderIdParamSchema.shape.id);
 
 @Controller()
 export class PurchasingController {
