@@ -128,7 +128,7 @@ export function SaleLines({ lines, checks, errors, onChange, onRemove }: Props) 
   if (lines.length === 0) {
     return (
       <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-sm text-muted">
-        Aún no hay nada en la venta. Agrega repuestos desde la tabla, o un trabajo o repuesto de segunda con los botones de abajo.
+        Aún no hay nada en la venta. Busca los repuestos arriba, o agrega un trabajo o un repuesto de segunda con los botones de abajo.
       </p>
     );
   }

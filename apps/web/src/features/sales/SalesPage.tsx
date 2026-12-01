@@ -83,7 +83,7 @@ export function SalesPage() {
         </BottomBar>
       )}
 
-      {open && <SaleDialog draft={draft} setDraft={setDraft} onClose={() => setOpen(false)} onSaved={saved} />}
+      {open && <SaleDialog draft={draft} setDraft={setDraft} onAddProduct={add} onClose={() => setOpen(false)} onSaved={saved} />}
       {done && <SaleDone sale={done} onClose={() => setDone(null)} />}
     </div>
   );

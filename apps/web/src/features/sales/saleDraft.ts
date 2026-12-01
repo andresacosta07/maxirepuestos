@@ -74,6 +74,21 @@ export function addProduct(lines: readonly DraftLine[], part: PartToAdd): DraftL
   ];
 }
 
+/**
+ * Cuántas unidades de un repuesto ya van en la venta y si se puede agregar otra (hay stock y no se han puesto todas). Lo usa el
+ * buscador de «Venta actual» para decir «En la venta: 2» o «Ya van todas».
+ */
+export function inSale(lines: readonly DraftLine[], product: { id: string; stockOnHand: number }): { quantity: number; canAddMore: boolean } {
+  const quantity = lines.find((l) => l.productId === product.id)?.quantity ?? 0;
+  return { quantity, canAddMore: product.stockOnHand > quantity };
+}
+
+/** Los resultados del buscador de la venta: primero los que se pueden vender (en su orden), al final los agotados. */
+export const sellableFirst = <T extends { inStock: boolean }>(items: readonly T[]): T[] => [
+  ...items.filter((i) => i.inStock),
+  ...items.filter((i) => !i.inStock),
+];
+
 /** Una línea vacía de repuesto de segunda o de mano de obra para que la persona la llene. */
 export function addManual(lines: readonly DraftLine[], type: Exclude<SaleLineType, 'PRODUCT'>): DraftLine[] {
   return [...lines, { key: nextKey(), type, label: '', description: '', quantity: 1, unitPrice: 0 }];

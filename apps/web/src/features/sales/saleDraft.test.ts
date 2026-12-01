@@ -6,6 +6,8 @@ import {
   addProduct,
   draftErrors,
   draftTotals,
+  inSale,
+  sellableFirst,
   payAllWith,
   realProfit,
   removeLine,
@@ -39,6 +41,27 @@ describe('agregar repuestos', () => {
     const edited = updateLine([line!], line!.key, { unitPrice: 150_000 });
     expect(edited[0]).toMatchObject({ unitPrice: 150_000, listPrice: 173_000 });
     expect(removeLine(edited, line!.key)).toEqual([]);
+  });
+
+  it('el buscador de la venta sabe cuántas van y si cabe otra (sin pasar del stock)', () => {
+    const product = { id: spark.id, stockOnHand: 3 };
+    expect(inSale([], product)).toEqual({ quantity: 0, canAddMore: true });
+    let lines = addProduct([], spark);
+    lines = addProduct(lines, spark);
+    expect(inSale(lines, product)).toEqual({ quantity: 2, canAddMore: true });
+    lines = addProduct(lines, spark);
+    expect(inSale(lines, product)).toEqual({ quantity: 3, canAddMore: false });
+    expect(inSale([], { id: 'agotado', stockOnHand: 0 })).toEqual({ quantity: 0, canAddMore: false });
+  });
+
+  it('en el buscador salen primero los que se pueden vender; los agotados al final (sin perder el orden)', () => {
+    const items = [
+      { id: 'a', inStock: false },
+      { id: 'b', inStock: true },
+      { id: 'c', inStock: false },
+      { id: 'd', inStock: true },
+    ];
+    expect(sellableFirst(items).map((i) => i.id)).toEqual(['b', 'd', 'a', 'c']);
   });
 });
 

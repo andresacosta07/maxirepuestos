@@ -6,6 +6,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { useDebounced } from '../inventory/useDebounced';
 import { SaleCustomerForm } from './SaleCustomerForm';
 import { SaleLines } from './SaleLines';
+import { SaleProductSearch } from './SaleProductSearch';
 import { SalePayments } from './SalePayments';
 import {
   EMPTY_DRAFT,
@@ -23,10 +24,13 @@ import {
   type Draft,
 } from './saleDraft';
 import { useCreateSale, usePriceChecks, useSaleOptions, type SaleResult } from './salesQueries';
+import type { SellerProduct } from '../catalog/sellerQueries';
 
 interface Props {
   draft: Draft;
   setDraft: Dispatch<SetStateAction<Draft>>;
+  /** Agrega un repuesto desde el buscador de la venta (sin cerrar la ventana). */
+  onAddProduct: (product: SellerProduct) => void;
   onClose: () => void;
   onSaved: (sale: SaleResult) => void;
 }
@@ -50,7 +54,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 /** «Venta actual»: lines, customer and vehicle, payments. The API checks everything again when it is saved. */
-export function SaleDialog({ draft, setDraft, onClose, onSaved }: Props) {
+export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: Props) {
   const options = useSaleOptions();
   const create = useCreateSale();
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -123,6 +127,7 @@ export function SaleDialog({ draft, setDraft, onClose, onSaved }: Props) {
     >
       <div className="space-y-6">
         <Section title="Qué se vende">
+          <SaleProductSearch lines={draft.lines} onAdd={onAddProduct} />
           <SaleLines
             lines={draft.lines}
             checks={checks}

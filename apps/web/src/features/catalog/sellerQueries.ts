@@ -40,11 +40,13 @@ function toParams(query: SellerQuery): string {
   return params.toString();
 }
 
-export const useSellerProducts = (query: SellerQuery) =>
+/** `enabled` = false no pide nada (p. ej. el buscador de la venta mientras no hay al menos 2 letras). */
+export const useSellerProducts = (query: SellerQuery, enabled = true) =>
   useQuery({
     queryKey: ['seller-products', query],
     queryFn: () => api.get<Page<SellerProduct>>(`/catalog/products?${toParams(query)}`),
     placeholderData: keepPreviousData,
+    enabled,
   });
 
 export const useSellerProduct = (id: string) =>
