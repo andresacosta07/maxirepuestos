@@ -118,7 +118,7 @@ export const ORDERS_TOUR: readonly TourStep[] = [
   {
     target: 'orders-group',
     title: 'Todo agrupado por proveedor',
-    body: 'Cada tarjeta es un proveedor. Marca los productos que quieres pedir y ajusta la cantidad (sugerimos lo que falta para llegar a tu stock objetivo). Si un proveedor no tiene un repuesto, cámbialo en «Pedir a» y pasa al pedido del otro proveedor.',
+    body: 'Cada tarjeta es un proveedor con dos partes: «Por ventas recientes» (lo que se acabó por ventas o salidas de los últimos 60 días, ya marcado) y «Agotados de antes» (mercancía quieta, recogida y sin marcar: ábrela y marca lo que sí quieras pedir). Ajusta la cantidad (sugerimos lo que falta para el stock objetivo) y, si un proveedor no tiene un repuesto, cámbialo en «Pedir a».',
   },
   {
     target: 'orders-create',

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { formatCop } from '@maxi/shared';
+import { RECENT_DEMAND_DAYS, formatCop } from '@maxi/shared';
 import { CheckIcon, ChevronIcon, ClipboardIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
 import { dash, formatInt } from '../../lib/format';
 import { useCatalogs, useSuggestions } from '../../lib/queries';
 import type { Named, OrderDetail, Suggestion } from '../../lib/types';
 import { StockBadge } from '../inventory/StockBadge';
+import { lastExitLabel, splitByDemand } from './demand';
 import { DraftOrderDialog, type OrderDraft } from './DraftOrderDialog';
 import { OrderDialog } from './OrderDialog';
 
@@ -39,6 +40,7 @@ interface BarProps {
   chosen: number;
   onAll: () => void;
   onNone: () => void;
+  onRecent: () => void;
   onSoldOut: () => void;
   onCollapseAll: (collapsed: boolean) => void;
 }
@@ -49,6 +51,9 @@ function SelectionBar(props: BarProps) {
       <span className="mr-2">
         <strong className="tabular">{formatInt(props.chosen)}</strong> de <span className="tabular">{formatInt(props.total)}</span> productos marcados
       </span>
+      <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onRecent}>
+        Marcar solo ventas recientes
+      </button>
       <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onAll}>
         Marcar todo
       </button>
@@ -66,7 +71,7 @@ function SelectionBar(props: BarProps) {
         Desplegar todo
       </button>
       <span className="w-full text-xs text-muted">
-        La casilla del título de cada proveedor marca o desmarca todo su grupo; la flecha lo recoge o despliega.
+        La casilla del título de cada proveedor marca o desmarca todo su grupo y cada subgrupo tiene la suya; la flecha recoge o despliega.
       </span>
     </div>
   );
@@ -97,7 +102,11 @@ export function SuggestionsTab() {
     () => new Set((suggestions.data?.groups ?? []).filter((g) => !g.supplier).flatMap((g) => g.items.map((i) => i.productId))),
     [suggestions.data],
   );
-  const isPicked = (item: Suggestion) => picked[item.productId] ?? !withoutSupplier.has(item.productId);
+  // Por defecto solo van marcados los que se acabaron por VENTAS RECIENTES; los agotados de antes (mercancía quieta) van sin marcar.
+  const isPicked = (item: Suggestion) => picked[item.productId] ?? (!withoutSupplier.has(item.productId) && item.recentDemand);
+  // El subgrupo «Agotados de antes» empieza recogido, salvo que tenga algo que la persona marcó (p. ej. lo pasó a ese proveedor).
+  const [openEarlier, setOpenEarlier] = useState<Record<string, boolean>>({});
+  const isEarlierOpen = (supplierId: string, earlier: Row[]) => openEarlier[supplierId] ?? earlier.some((r) => picked[r.item.productId] === true);
   /** Marks (or unmarks) many lines at once: everything, one supplier's group, or only what is sold out. */
   const pickAll = (rows: Row[], value: boolean | ((item: Suggestion) => boolean)) =>
     setPicked((p) => {
@@ -124,7 +133,12 @@ export function SuggestionsTab() {
     }
     const names = new Map((catalogs.data?.suppliers ?? []).map((s) => [s.id, s.name]));
     const nameOf = (id: string) => names.get(id) ?? '';
-    return [...map.entries()].sort(([a], [b]) => (a === NO_SUPPLIER ? 1 : b === NO_SUPPLIER ? -1 : nameOf(a).localeCompare(nameOf(b), 'es')));
+    // Primero los proveedores con ventas recientes (lo urgente arriba), luego los demás; cada parte en orden alfabético y
+    // «sin proveedor» siempre al final.
+    const hasRecent = (rows: Row[]) => (rows.some((r) => r.item.recentDemand) ? 0 : 1);
+    return [...map.entries()].sort(([a, rowsA], [b, rowsB]) =>
+      a === NO_SUPPLIER ? 1 : b === NO_SUPPLIER ? -1 : hasRecent(rowsA) - hasRecent(rowsB) || nameOf(a).localeCompare(nameOf(b), 'es'),
+    );
   }, [suggestions.data, movedTo, catalogs.data]);
 
   // What can be ordered now (the "Sin proveedor" group is left out of "Marcar todo").
@@ -146,6 +160,81 @@ export function SuggestionsTab() {
     setOpenOrderId(order.id);
   }
 
+  /** Una fila de producto (la misma en los dos subgrupos). */
+  const productRow = (item: Suggestion, supplierId: string) => (
+    <tr key={item.productId} className={`border-t border-line ${isPicked(item) ? '' : 'opacity-70'}`}>
+      <td className="px-4 py-3">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-[var(--color-primary)]"
+          checked={isPicked(item)}
+          onChange={(e) => setPicked((p) => ({ ...p, [item.productId]: e.target.checked }))}
+          aria-label={`Incluir ${item.brand} ${item.ref} en el pedido`}
+        />
+      </td>
+      <td className="max-w-[24rem] px-2 py-3">
+        <span className="font-semibold">
+          {item.brand} <span className="text-muted">·</span> {item.ref}
+        </span>
+        <span className="line-clamp-1 block text-muted">{item.application}</span>
+        <span className="font-mono text-xs text-muted">{item.sku}</span>
+      </td>
+      <td className="whitespace-nowrap px-2 py-3">{dash(item.position)}</td>
+      <td className="whitespace-nowrap px-2 py-3">{dash(item.side)}</td>
+      <td className="px-2 py-3">
+        <StockBadge status={item.stockStatus} shortfall={item.shortfall} onOrder={item.onOrder} />
+        {item.recentDemand && item.lastConsumedAt && (
+          <span className="mt-1 block text-xs font-medium text-ok" title="Última venta o salida manual">
+            {lastExitLabel(item.lastConsumedAt)}
+          </span>
+        )}
+        {item.covered && <span className="mt-1 block text-xs text-muted">Lo ya pedido cubre el objetivo.</span>}
+      </td>
+      <td className="tabular px-2 py-3 text-right">
+        {formatInt(item.stockOnHand)} <span className="text-xs text-muted">/ obj. {formatInt(item.targetStock)}</span>
+      </td>
+      <td className="px-2 py-3">
+        <label className="sr-only" htmlFor={`q-${item.productId}`}>
+          Cantidad a pedir de {item.brand} {item.ref}
+        </label>
+        <input
+          id={`q-${item.productId}`}
+          className="input tabular !min-h-9 !w-20"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          value={quantityOf(item)}
+          onChange={(e) => setQuantities((q) => ({ ...q, [item.productId]: e.target.value }))}
+          aria-invalid={isPicked(item) && !validQuantity(item)}
+        />
+      </td>
+      <td className="px-2 py-3">
+        <label className="sr-only" htmlFor={`s-${item.productId}`}>
+          Proveedor de {item.brand} {item.ref}
+        </label>
+        <select
+          id={`s-${item.productId}`}
+          className="input !min-h-9 w-auto min-w-36"
+          value={supplierId}
+          onChange={(e) => {
+            const target = e.target.value;
+            setMovedTo((m) => ({ ...m, [item.productId]: target }));
+            // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
+            if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
+          }}
+        >
+          <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </td>
+    </tr>
+  );
+
   if (suggestions.isPending) return <div className="skeleton h-48 w-full" aria-label="Cargando productos por pedir" />;
   if (suggestions.isError)
     return (
@@ -158,9 +247,10 @@ export function SuggestionsTab() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted">
-          Estos son los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. Revisa las cantidades (sugerimos lo
-          que falta para llegar al stock objetivo), cambia el proveedor si hace falta y toca «Revisar y crear pedido»: verás cómo queda y solo se guarda cuando
-          lo confirmes. Lo que ya pediste aparece en «Pedidos realizados».
+          Estos son los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. En cada proveedor van marcados los
+          que se acabaron <strong className="text-text">por ventas recientes</strong> (últimos {RECENT_DEMAND_DAYS} días); los{' '}
+          <strong className="text-text">agotados de antes</strong> (mercancía quieta) van aparte y sin marcar. Revisa las cantidades, cambia el proveedor si
+          hace falta y toca «Revisar y crear pedido»: solo se guarda cuando lo confirmes. Lo que ya pediste aparece en «Pedidos realizados».
         </p>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
@@ -179,6 +269,7 @@ export function SuggestionsTab() {
           chosen={allRows.filter((r) => isPicked(r.item)).length}
           onAll={() => pickAll(allRows, true)}
           onNone={() => pickAll(allRows, false)}
+          onRecent={() => pickAll(allRows, (item) => item.recentDemand)}
           onSoldOut={() => pickAll(allRows, (item) => item.stockStatus === 'SOLD_OUT')}
           onCollapseAll={(value) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER ? true : value])))}
         />
@@ -202,6 +293,8 @@ export function SuggestionsTab() {
         const ready = supplierId !== NO_SUPPLIER && chosen.length > 0 && chosen.every((r) => validQuantity(r.item));
         const informative = supplierId === NO_SUPPLIER;
         const folded = isCollapsed(supplierId);
+        const { recent, earlier } = splitByDemand(rows);
+        const earlierOpen = isEarlierOpen(supplierId, earlier);
         return (
           <section
             key={supplierId || 'none'}
@@ -229,7 +322,7 @@ export function SuggestionsTab() {
                   <span className="block text-sm text-muted">
                     {informative
                       ? 'Solo informativo: casi no rotan.'
-                      : `${chosen.length} de ${rows.length} seleccionados · ${formatInt(units)} unidades${cost > 0 ? ` · costo aprox. ${formatCop(cost)}` : ''}`}
+                      : `${recent.length > 0 ? `${formatInt(recent.length)} por ventas recientes` : 'Sin ventas recientes'} · ${chosen.length} de ${rows.length} seleccionados · ${formatInt(units)} unidades${cost > 0 ? ` · costo aprox. ${formatCop(cost)}` : ''}`}
                   </span>
                 </span>
               </button>
@@ -289,76 +382,61 @@ export function SuggestionsTab() {
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {rows.map(({ item }) => (
-                      <tr key={item.productId} className={`border-t border-line ${isPicked(item) ? '' : 'opacity-70'}`}>
-                        <td className="px-4 py-3">
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-[var(--color-primary)]"
-                            checked={isPicked(item)}
-                            onChange={(e) => setPicked((p) => ({ ...p, [item.productId]: e.target.checked }))}
-                            aria-label={`Incluir ${item.brand} ${item.ref} en el pedido`}
+                  {/* Sin ventas recientes no se dibuja esta sección (el encabezado del proveedor ya lo dice). */}
+                  {recent.length > 0 && (
+                    <tbody>
+                      <tr className="border-t border-line bg-ok-soft/40">
+                        <td className="px-4 py-2">
+                          <GroupCheckbox
+                            chosen={recent.filter((r) => isPicked(r.item)).length}
+                            total={recent.length}
+                            label={`Marcar los de ventas recientes de ${supplier?.name ?? 'sin proveedor'}`}
+                            onChange={(value) => pickAll(recent, value)}
                           />
                         </td>
-                        <td className="max-w-[24rem] px-2 py-3">
-                          <span className="font-semibold">
-                            {item.brand} <span className="text-muted">·</span> {item.ref}
-                          </span>
-                          <span className="line-clamp-1 block text-muted">{item.application}</span>
-                          <span className="font-mono text-xs text-muted">{item.sku}</span>
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-3">{dash(item.position)}</td>
-                        <td className="whitespace-nowrap px-2 py-3">{dash(item.side)}</td>
-                        <td className="px-2 py-3">
-                          <StockBadge status={item.stockStatus} shortfall={item.shortfall} onOrder={item.onOrder} />
-                          {item.covered && <span className="mt-1 block text-xs text-muted">Lo ya pedido cubre el objetivo.</span>}
-                        </td>
-                        <td className="tabular px-2 py-3 text-right">
-                          {formatInt(item.stockOnHand)} <span className="text-xs text-muted">/ obj. {formatInt(item.targetStock)}</span>
-                        </td>
-                        <td className="px-2 py-3">
-                          <label className="sr-only" htmlFor={`q-${item.productId}`}>
-                            Cantidad a pedir de {item.brand} {item.ref}
-                          </label>
-                          <input
-                            id={`q-${item.productId}`}
-                            className="input tabular !min-h-9 !w-20"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            step={1}
-                            value={quantityOf(item)}
-                            onChange={(e) => setQuantities((q) => ({ ...q, [item.productId]: e.target.value }))}
-                            aria-invalid={isPicked(item) && !validQuantity(item)}
-                          />
-                        </td>
-                        <td className="px-2 py-3">
-                          <label className="sr-only" htmlFor={`s-${item.productId}`}>
-                            Proveedor de {item.brand} {item.ref}
-                          </label>
-                          <select
-                            id={`s-${item.productId}`}
-                            className="input !min-h-9 w-auto min-w-36"
-                            value={supplierId}
-                            onChange={(e) => {
-                              const target = e.target.value;
-                              setMovedTo((m) => ({ ...m, [item.productId]: target }));
-                              // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
-                              if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
-                            }}
-                          >
-                            <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
-                            {suppliers.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                          </select>
+                        <td colSpan={7} className="px-2 py-2 text-sm">
+                          <strong className="text-ok">Por ventas recientes ({formatInt(recent.length)})</strong>
+                          <span className="text-muted"> · se vendieron o salieron en los últimos {RECENT_DEMAND_DAYS} días</span>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
+                      {recent.map(({ item }) => productRow(item, supplierId))}
+                    </tbody>
+                  )}
+                  {earlier.length > 0 && (
+                    <tbody>
+                      <tr className="border-t-2 border-line bg-surface-2/60">
+                        <td className="px-4 py-2">
+                          <GroupCheckbox
+                            chosen={earlier.filter((r) => isPicked(r.item)).length}
+                            total={earlier.length}
+                            label={`Marcar los agotados de antes de ${supplier?.name ?? 'sin proveedor'}`}
+                            onChange={(value) => {
+                              pickAll(earlier, value);
+                              if (value) setOpenEarlier((o) => ({ ...o, [supplierId]: true }));
+                            }}
+                          />
+                        </td>
+                        <td colSpan={7} className="px-2 py-2 text-sm">
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-2 font-semibold"
+                            onClick={() => setOpenEarlier((o) => ({ ...o, [supplierId]: !earlierOpen }))}
+                            aria-expanded={earlierOpen}
+                          >
+                            <span className={`text-muted transition-transform ${earlierOpen ? '' : '-rotate-90'}`} aria-hidden="true">
+                              <ChevronIcon direction="down" size={16} />
+                            </span>
+                            Agotados de antes, sin ventas recientes ({formatInt(earlier.length)})
+                          </button>
+                          <span className="text-muted">
+                            {' '}
+                            · mercancía quieta: van sin marcar; {earlierOpen ? 'marca los que sí quieras pedir' : 'ábrelos para ver y marcar'}
+                          </span>
+                        </td>
+                      </tr>
+                      {earlierOpen && earlier.map(({ item }) => productRow(item, supplierId))}
+                    </tbody>
+                  )}
                 </table>
               </div>
             )}

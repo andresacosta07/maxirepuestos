@@ -4,6 +4,8 @@ import {
   OPEN_ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   formatOrderCode,
+  lastConsumption,
+  recentDemandSince,
   stockStatus,
   suggestedOrderQuantity,
   type OrderDetail,
@@ -114,7 +116,7 @@ function serializeOrder(row: OrderRow): OrderDetail {
   };
 }
 
-function toSuggestion(row: ProductRow): Suggestion {
+function toSuggestion(row: ProductRow, lastConsumedAt: Date | undefined): Suggestion {
   const p = serializeProduct(row);
   const suggestedQuantity = suggestedOrderQuantity(p.stockOnHand, p.targetStock, p.onOrder);
   return {
@@ -136,6 +138,8 @@ function toSuggestion(row: ProductRow): Suggestion {
     suggestedQuantity,
     covered: suggestedQuantity === 0,
     costGross: p.costGross,
+    lastConsumedAt: lastConsumedAt?.toISOString() ?? null,
+    recentDemand: lastConsumedAt !== undefined,
   };
 }
 
@@ -165,12 +169,13 @@ export class PurchasingService {
       select: PRODUCT_SELECT,
       orderBy: [{ brand: { name: 'asc' } }, { manufacturerRef: 'asc' }],
     });
+    const lastConsumed = await this.recentConsumption();
 
     const groups = new Map<string, { supplier: { id: string; name: string } | null; items: Suggestion[] }>();
     for (const row of rows) {
       const key = row.supplier?.id ?? 'none';
       const group = groups.get(key) ?? { supplier: row.supplier, items: [] };
-      group.items.push(toSuggestion(row));
+      group.items.push(toSuggestion(row, lastConsumed.get(row.id)));
       groups.set(key, group);
     }
 
@@ -183,6 +188,23 @@ export class PurchasingService {
       groups: ordered,
       totalProducts: rows.length,
     };
+  }
+
+  /**
+   * La última venta o salida manual de cada producto en los últimos RECENT_DEMAND_DAYS días (decisión del usuario 2026-12-01):
+   * separa en «Por pedir» lo que se acabó por ventas recientes (va marcado) de la mercancía quieta (va sin marcar). Las ventas
+   * anuladas no cuentan: esa mercancía volvió al stock.
+   */
+  private async recentConsumption(): Promise<Map<string, Date>> {
+    const since = recentDemandSince(new Date());
+    const [movements, voided] = await Promise.all([
+      this.prisma.stockMovement.findMany({
+        where: { type: 'OUT', createdAt: { gte: since } },
+        select: { productId: true, createdAt: true, referenceType: true, referenceId: true },
+      }),
+      this.prisma.sale.findMany({ where: { status: 'VOID', createdAt: { gte: since } }, select: { id: true } }),
+    ]);
+    return lastConsumption(movements, new Set(voided.map((v) => v.id)));
   }
 
   // ---------- Pedidos ----------

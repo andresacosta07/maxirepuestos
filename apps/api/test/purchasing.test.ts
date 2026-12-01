@@ -77,6 +77,65 @@ describe('pedidos a proveedores', () => {
     });
   });
 
+  describe('por pedir: ventas recientes vs. agotados de antes (decisión del usuario 2026-12-01)', () => {
+    interface DemandItem {
+      productId: string;
+      recentDemand: boolean;
+      lastConsumedAt: string | null;
+    }
+    const demandOf = async (productId: string) => {
+      const res = await app.request<{ groups: Array<{ items: DemandItem[] }> }>('GET', '/replenishment/suggestions?includeShortfall=false');
+      return res.body.groups.flatMap((g) => g.items).find((i) => i.productId === productId);
+    };
+    const sellAll = async (product: ProductBody, quantity: number) => {
+      const cash = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name: 'Efectivo' } })).id;
+      const res = await app.request<{ id: string }>('POST', '/sales', {
+        lines: [{ type: 'PRODUCT', productId: product.id, quantity, unitPrice: product.salePrice }],
+        payments: [{ accountId: cash, amount: product.salePrice * quantity }],
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      return res.body.id;
+    };
+
+    it('un agotado de la carga inicial, sin ventas, va a «de antes» (sin marcar)', async () => {
+      const product = await lowProduct();
+      const item = await demandOf(product.id);
+      assert.deepEqual({ recent: item?.recentDemand, last: item?.lastConsumedAt }, { recent: false, last: null });
+    });
+
+    it('lo que se acabó por una venta de la app va a «ventas recientes» (marcado)', async () => {
+      const product = await createProduct(app, { supplierId: app.ids.supplier, stockMin: 1, targetStock: 2, initialStock: 1 });
+      await sellAll(product, 1);
+      const item = await demandOf(product.id);
+      assert.equal(item?.recentDemand, true);
+      assert.ok(item?.lastConsumedAt);
+    });
+
+    it('una salida manual (uso en el taller, garantía) también cuenta como consumo reciente', async () => {
+      const product = await createProduct(app, { supplierId: app.ids.supplier, stockMin: 1, targetStock: 2, initialStock: 1 });
+      assert.equal((await move(app, product.id, 'OUT', 1)).status, 201);
+      assert.equal((await demandOf(product.id))?.recentDemand, true);
+    });
+
+    it('una venta anulada no cuenta (esa mercancía volvió)', async () => {
+      const product = await createProduct(app, { supplierId: app.ids.supplier, stockMin: 3, targetStock: 3, initialStock: 1 });
+      const saleId = await sellAll(product, 1);
+      assert.equal((await app.request('POST', `/sales/${saleId}/void`, { reason: 'error de digitación' })).status, 200);
+      const item = await demandOf(product.id); // sigue con stock bajo (1 de mínimo 3)
+      assert.deepEqual({ recent: item?.recentDemand, last: item?.lastConsumedAt }, { recent: false, last: null });
+    });
+
+    it('una venta de hace más de 60 días ya no cuenta como reciente', async () => {
+      const product = await lowProduct();
+      const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+      // Una entrada y una venta viejas escritas directo en el kardex (el stock sigue cuadrando: +1 −1 = 0).
+      const base = { productId: product.id, quantity: 1, reason: 'antigua', userId: app.ids.adminId };
+      await app.prisma.stockMovement.create({ data: { ...base, type: 'IN', signedDelta: 1, stockBefore: 0, stockAfter: 1, createdAt: daysAgo(70) } });
+      await app.prisma.stockMovement.create({ data: { ...base, type: 'OUT', signedDelta: -1, stockBefore: 1, stockAfter: 0, createdAt: daysAgo(61) } });
+      assert.equal((await demandOf(product.id))?.recentDemand, false);
+    });
+  });
+
   describe('crear', () => {
     it('lleva el código PED-… y los datos de contacto del proveedor', async () => {
       const product = await lowProduct();

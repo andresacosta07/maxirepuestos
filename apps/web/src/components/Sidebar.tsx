@@ -122,7 +122,7 @@ function badgesOf(target: Route, pending: PendingCount, bills: BillAlerts): Badg
   const list: Badge[] =
     target === 'pedidos'
       ? [
-          { count: pending.urgent, tone: 'danger', title: 'productos por pedir (con proveedor)' },
+          { count: pending.urgent, tone: 'danger', title: 'productos por pedir por ventas recientes' },
           { count: pending.info, tone: 'info', title: 'productos sin proveedor (solo informativo)' },
         ]
       : target === 'pagos'

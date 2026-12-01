@@ -26,6 +26,10 @@ export interface Suggestion {
   /** true cuando lo ya pedido alcanza para llegar al objetivo. */
   covered: boolean;
   costGross: number | null;
+  /** La última venta o salida manual (no anulada) de los últimos RECENT_DEMAND_DAYS días; null = no tuvo. */
+  lastConsumedAt: string | null;
+  /** true = se acabó o bajó por ventas recientes (va marcado); false = agotado de antes, mercancía quieta (va sin marcar). */
+  recentDemand: boolean;
 }
 
 export interface SuggestionGroup {
