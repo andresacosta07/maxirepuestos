@@ -1,18 +1,19 @@
 # Pendientes — MAXIREPUESTOS
 
-**Actualizado:** 2026-11-26. Cada código (A-1, M-5, B-2…) es un hallazgo de [AUDITORIA.md](AUDITORIA.md), donde están la evidencia, el riesgo y la corrección propuesta. Al corregir uno: marcarlo allí como corregido y quitarlo de aquí.
+**Actualizado:** 2026-12-01. Cada código (A-1, M-5, B-2…) es un hallazgo de [AUDITORIA.md](AUDITORIA.md), donde están la evidencia, el riesgo y la corrección propuesta. Al corregir uno: marcarlo allí como corregido y quitarlo de aquí.
 
 ## Lo que ya está hecho
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
 - **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
-- Git con un cambio por corrección. Lint, formato, tipos y **518 pruebas** pasan (163 shared, 307 API, 48 web).
+- Git con un cambio por corrección. Lint, formato, tipos y **569 pruebas** pasan (182 shared, 327 API, 60 web).
+- **En producción con datos reales desde el 2026-12-01.** Cada cambio pasa por el ambiente de pruebas (QA) y la aprobación del dueño antes de producción.
 
 ## 1. Antes de usar la app en el taller
 
-- [ ] Abrir `scripts\start.bat` una vez: compila y aplica las migraciones `20261204000000_progressive_lock` y `20261205000000_cash_entry_immutable_all_columns` (copia previa: `backups\maxirepuestos-2026-11-25T21-08-14-618.db`). Entrar, vender una prueba y revisar que exista `logs\app-AAAA-MM-DD.log`.
+- [x] (2026-11-26) Abrir `scripts\start.bat` una vez: compila y aplica las migraciones `20261204000000_progressive_lock` y `20261205000000_cash_entry_immutable_all_columns` (copia previa: `backups\maxirepuestos-2026-11-25T21-08-14-618.db`). Entrar, vender una prueba y revisar que exista `logs\app-AAAA-MM-DD.log`.
 - [x] Acceso remoto con Tailscale y firewall solo en redes privadas (2026-11-25; ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) §5).
-- [ ] Guardar una copia del `.env` aparte y en privado (USB o nube personal): sin él los PIN no funcionan en otro PC.
+- [x] (2026-11-26) Guardar una copia del `.env` aparte y en privado: está en Google Drive (carpeta Backups).
 
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
@@ -27,8 +28,8 @@
 ## 3. Siguientes fases del proyecto
 
 - [x] Base limpia para producción (2026-11-26, `scripts/reset-for-production.mjs`; copia previa `backups/maxirepuestos-2026-11-26T20-15-05-915.db`). Se conservaron usuarios, listas, mecánico, cuentas y configuración de precios y caja.
-- [ ] 30 de noviembre: cargar el Excel real del inventario (los proveedores deben existir antes; la importación no los crea), crear las facturas fijas (arriendo, energía, agua).
-- [ ] 1 de diciembre en la mañana: en «Cierre de caja», saldos iniciales reales con fecha de inicio 01/12/2026 (la app no acepta una fecha futura, por eso no se hace el 30).
+- [x] (2026-11-30) Cargar el Excel real del inventario (los proveedores deben existir antes; la importación no los crea), crear las facturas fijas (arriendo, energía, agua).
+- [x] (2026-12-01) En «Cierre de caja», saldos iniciales reales con fecha de inicio 01/12/2026 (la app no acepta una fecha futura, por eso no se hace el 30).
 
 ## 4. Al final (cuando estén el inventario real y los pendientes de la auditoría)
 
