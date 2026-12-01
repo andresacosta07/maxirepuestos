@@ -6,7 +6,8 @@
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
 - **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
-- Git con un cambio por corrección. Lint, formato, tipos y **569 pruebas** pasan (182 shared, 327 API, 60 web).
+- Git con un cambio por corrección. Lint, formato, tipos y **590 pruebas** pasan (191 shared, 333 API, 66 web).
+- **2026-12-01 (pedidos del dueño, en producción):** «Por pedir» separa lo que se acabó por ventas recientes de los agotados de antes; «Ventas realizadas» muestra con qué se pagó cada venta y lo cobrado por cuenta; **sin saldo no sale plata** (ningún pago, gasto, retiro, traslado ni pago del cierre de mes deja una cuenta en negativo); registro de traslados entre cuentas (pestaña «Traslados» del cierre de caja).
 - **En producción con datos reales desde el 2026-12-01.** Cada cambio pasa por el ambiente de pruebas (QA) y la aprobación del dueño antes de producción.
 
 ## 1. Antes de usar la app en el taller

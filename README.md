@@ -1,6 +1,6 @@
 # MAXIREPUESTOS
 
-Sistema de gestión para un almacén y taller de repuestos de suspensión: inventario, reabastecimiento (pedidos a proveedores) y, más adelante, ventas y cierre de caja. Funciona en el navegador, en una sola bodega y en una red local de confianza.
+Sistema de gestión para un almacén y taller de repuestos de suspensión: inventario, pedidos a proveedores, ventas (repuestos, repuestos de segunda y mano de obra), cierre de caja, cuentas por pagar, libro fiscal y tablero. Funciona en el navegador, en una sola bodega y en una red local de confianza.
 
 > Las reglas de negocio y las convenciones de código están en [CLAUDE.md](CLAUDE.md) (es la referencia principal).
 
@@ -9,8 +9,12 @@ Sistema de gestión para un almacén y taller de repuestos de suspensión: inven
 | Módulo            | Qué hace                                                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Inventario**    | Productos con SKU automático, stock por kardex (nunca negativo), estados (agotado / stock bajo / faltan N / disponible), precio calculado con una sola regla, importar y exportar Excel.          |
-| **Pedidos**       | Productos por pedir agrupados por proveedor, borrador del pedido, solicitud lista para enviar (WhatsApp, correo, PDF), recepción con cantidades reales, productos que no llegaron o llegaron de más. |
+| **Pedidos**       | Productos por pedir agrupados por proveedor: primero lo que se acabó por **ventas recientes** (últimos 60 días, ya marcado) y aparte los **agotados de antes** (sin marcar). Borrador del pedido, solicitud lista para enviar (WhatsApp, correo, PDF), recepción con cantidades reales. |
 | **Historial**     | Movimientos de stock y cambios de precio de todo el inventario.                                                                                                                                  |
+| **Ventas**        | Repuestos, repuestos de segunda y mano de obra (50/50 con el mecánico), pagos por cuenta, crédito y abonos, Mercado Libre, comprobante en PDF/WhatsApp. En «Ventas realizadas»: con qué se pagó cada venta y **lo cobrado por cuenta**, con el cuadre frente a lo vendido. |
+| **Cierre de caja** | Cuadre diario del efectivo y de cada cuenta, descuadre acumulado, cierre de mes con la utilidad y el reparto, y el **registro de traslados** entre cuentas. **Sin saldo no sale plata**: ningún pago, gasto, retiro ni traslado deja una cuenta en negativo. |
+| **Cuentas por pagar** | Facturas de proveedores, arriendo y servicios (las fijas se crean solas cada mes), con avisos de vencimiento y la capacidad de pago. |
+| **Tablero y libro fiscal** | Valor de la mercancía, ventas, más vendidos y qué pedir; ingresos y compras del mes para el libro fiscal. |
 | **Configuración** | Reglas de precio (IVA, redondeo, utilidad general y por categoría, descuento por proveedor) y las listas: categorías, proveedores, marcas, posiciones, lados y ubicaciones.                      |
 
 ## Cómo se ejecuta (Windows)
@@ -82,7 +86,6 @@ Instalación del PC del taller completa: arranque automático, copia de segurida
 
 Forma de trabajo: cada cambio se prueba primero en el **ambiente de pruebas** (`qa\iniciar-pruebas.bat`, puerto 3100, con datos inventados) y solo con la aprobación del dueño pasa a producción.
 
-Pendiente:
+Ya están cargados el inventario real (30 de noviembre), las facturas fijas y los saldos iniciales de la caja (1 de diciembre).
 
-1. 30 de noviembre: cargar el Excel real del inventario y crear las facturas fijas. 1 de diciembre en la mañana: saldos iniciales de la caja.
-2. Mantenimiento menor (ordenar código, accesibilidad) y traducir al español los comentarios viejos del código: ver [PENDIENTES.md](PENDIENTES.md).
+Pendiente: mantenimiento menor (ordenar código, accesibilidad) y traducir al español los comentarios viejos del código: ver [PENDIENTES.md](PENDIENTES.md).
