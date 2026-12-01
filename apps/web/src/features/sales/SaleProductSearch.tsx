@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatCop } from '@maxi/shared';
+import { ClearFiltersButton } from '../../components/ClearFiltersButton';
 import { SearchIcon } from '../../components/Icons';
+import { Select, type Option } from '../../components/Select';
+import { activeFilterCount } from '../../lib/filters';
 import { formatInt } from '../../lib/format';
 import { StockBadge } from '../inventory/StockBadge';
 import { useDebounced } from '../inventory/useDebounced';
-import { useSellerProducts, type SellerProduct } from '../catalog/sellerQueries';
+import { useSellerFilterLists, useSellerProducts, type SellerProduct } from '../catalog/sellerQueries';
 import { inSale, sellableFirst, type DraftLine } from './saleDraft';
 
-/** Cuántos resultados se muestran: los suficientes para elegir; si hay más, se pide escribir algo más preciso. */
-const MAX_RESULTS = 8;
+/** Cuántos resultados se traen (la lista tiene su propio desplazamiento); si hay más, se pide afinar la búsqueda. */
+const MAX_RESULTS = 20;
 const MIN_LETTERS = 2;
 
 interface Props {
@@ -77,21 +80,40 @@ function ResultRow({
   );
 }
 
+const toOptions = (items: ReadonlyArray<{ id: string; name: string }> | undefined): Option[] => (items ?? []).map((i) => ({ value: i.id, label: i.name }));
+
 /**
  * BUSCAR DENTRO DE LA VENTA (decisión del usuario 2026-12-01): en «Venta actual» se buscan y agregan repuestos sin cerrar la
- * ventana. Enter agrega el resultado marcado, las flechas cambian de resultado y Esc borra lo escrito (no cierra la venta). Al
- * agregar, el texto queda seleccionado: se puede agregar otro de la misma lista o escribir encima para buscar algo nuevo.
+ * ventana, con los filtros más usados (categoría y marca). Busca desde 2 letras o en cuanto se elige un filtro. Enter agrega el
+ * resultado marcado, las flechas cambian de resultado y Esc borra lo escrito (no cierra la venta). Al agregar, el texto queda
+ * seleccionado: se puede agregar otro de la misma lista o escribir encima para buscar algo nuevo.
  */
 export function SaleProductSearch({ lines, onAdd }: Props) {
   const [text, setText] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [brandId, setBrandId] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const lists = useSellerFilterLists();
   const q = useDebounced(text).trim();
-  const searching = q.length >= MIN_LETTERS;
+  const searching = q.length >= MIN_LETTERS || categoryId !== '' || brandId !== '';
   const results = useSellerProducts(
-    { q, categoryId: '', brandId: '', positionId: '', sideId: '', status: '', inStock: false, sort: 'sku', dir: 'asc', page: 1, pageSize: MAX_RESULTS },
+    { q, categoryId, brandId, positionId: '', sideId: '', status: '', inStock: false, sort: 'sku', dir: 'asc', page: 1, pageSize: MAX_RESULTS },
     searching,
   );
+  const pick = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setActive(0);
+    // Después de que el selector devuelve el foco a su botón: el cursor vuelve al buscador para seguir con Enter.
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  function clearAll() {
+    setText('');
+    setCategoryId('');
+    setBrandId('');
+    setActive(0);
+    input.current?.focus();
+  }
   const items = searching ? sellableFirst(results.data?.items ?? []) : [];
   const total = searching ? (results.data?.total ?? 0) : 0;
   const current = Math.min(active, Math.max(items.length - 1, 0));
@@ -119,29 +141,50 @@ export function SaleProductSearch({ lines, onAdd }: Props) {
 
   return (
     <div className="space-y-2" data-tour="sale-search">
-      <div className="relative">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-          <SearchIcon size={18} />
-        </span>
-        <label htmlFor="sale-product-search" className="sr-only">
-          Agregar un repuesto a la venta
-        </label>
-        <input
-          ref={input}
-          id="sale-product-search"
-          type="search"
-          className="input !pl-10"
-          placeholder="Agregar repuesto: busca por marca, referencia o vehículo… (ej. monroe jetta)"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
-          autoComplete="off"
-          aria-describedby="sale-search-help"
-          data-autofocus
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-[1_1_18rem]">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+            <SearchIcon size={18} />
+          </span>
+          <label htmlFor="sale-product-search" className="sr-only">
+            Agregar un repuesto a la venta
+          </label>
+          <input
+            ref={input}
+            id="sale-product-search"
+            type="search"
+            className="input !pl-10"
+            placeholder="Busca por marca, referencia o vehículo… (ej. monroe jetta)"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={onKeyDown}
+            autoComplete="off"
+            aria-describedby="sale-search-help"
+            data-autofocus
+          />
+        </div>
+        <div className="min-w-0 flex-[1_1_10rem] sm:max-w-52">
+          <label htmlFor="sale-search-category" className="sr-only">
+            Categoría
+          </label>
+          <Select
+            id="sale-search-category"
+            options={toOptions(lists.data?.categories)}
+            value={categoryId}
+            onChange={pick(setCategoryId)}
+            emptyLabel="Todas las categorías"
+          />
+        </div>
+        <div className="min-w-0 flex-[1_1_10rem] sm:max-w-52">
+          <label htmlFor="sale-search-brand" className="sr-only">
+            Marca
+          </label>
+          <Select id="sale-search-brand" options={toOptions(lists.data?.brands)} value={brandId} onChange={pick(setBrandId)} emptyLabel="Todas las marcas" />
+        </div>
+        <ClearFiltersButton count={activeFilterCount([text, categoryId, brandId])} onClear={clearAll} />
       </div>
       <p id="sale-search-help" className="text-xs text-muted">
         Enter agrega el marcado · flechas ↑ ↓ para cambiar · Esc borra la búsqueda.
@@ -154,7 +197,10 @@ export function SaleProductSearch({ lines, onAdd }: Props) {
           ) : results.isPending ? (
             <p className="px-1 text-sm text-muted">Buscando…</p>
           ) : items.length === 0 ? (
-            <p className="rounded-xl bg-surface-2 px-4 py-3 text-center text-sm text-muted">No encontramos repuestos con «{q}».</p>
+            <p className="rounded-xl bg-surface-2 px-4 py-3 text-center text-sm text-muted">
+              No encontramos repuestos{q ? ` con «${q}»` : ''}
+              {categoryId || brandId ? ' con esos filtros' : ''}.
+            </p>
           ) : (
             <>
               <ul
@@ -174,7 +220,8 @@ export function SaleProductSearch({ lines, onAdd }: Props) {
               </ul>
               {total > items.length && (
                 <p className="mt-1 px-1 text-xs text-muted">
-                  Se muestran {items.length} de {formatInt(total)}. Escribe algo más (otra palabra de la referencia o del vehículo) para encontrarlo.
+                  Se muestran {items.length} de {formatInt(total)}. Escribe algo más (otra palabra de la referencia o del vehículo)
+                  {categoryId && brandId ? '' : ' o elige categoría y marca'} para encontrarlo.
                 </p>
               )}
             </>
