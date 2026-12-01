@@ -1,14 +1,4 @@
-import {
-  addDays,
-  CASH_ENTRY_LABELS,
-  closingEntries,
-  closingOutByAccount,
-  discrepancyOf,
-  expectedBalance,
-  type AccountFlow,
-  type CashEntryType,
-  type ClosingEntry,
-} from '@maxi/shared';
+import { addDays, closingEntries, closingOutByAccount, discrepancyOf, expectedBalance, type AccountFlow } from '@maxi/shared';
 import type { DayAccount, DayView } from './cashQueries';
 
 export interface CloseChoices {
@@ -19,10 +9,11 @@ export interface CloseChoices {
 }
 
 /**
- * Los movimientos que hará el cierre (antes de que existan): el pago al mecánico y el almuerzo del efectivo y cada devolución de
- * su cuenta (por defecto el efectivo). Usa closingEntries de packages/shared, la misma lista que guarda la API al cerrar.
+ * Lo que sale de cada cuenta con los movimientos que hará el cierre (antes de que existan): el pago al mecánico y el almuerzo del
+ * efectivo y cada devolución de su cuenta (por defecto el efectivo). Usa closingEntries de packages/shared, la misma lista que
+ * guarda la API al cerrar.
  */
-export function plannedClosingEntries(day: DayView, choices: CloseChoices): ClosingEntry[] {
+export function autoOutByAccount(day: DayView, choices: CloseChoices): Map<string, number> {
   const cashId = day.accounts.find((a) => a.kind === 'CASH' && a.isActive)?.id ?? '';
   const entries = closingEntries({
     day: day.day,
@@ -34,65 +25,7 @@ export function plannedClosingEntries(day: DayView, choices: CloseChoices): Clos
     refunds: day.refunds.map((refund) => ({ ...refund, accountId: choices.refundAccounts[refund.saleId] ?? cashId })),
   });
   // Sin cuenta de efectivo activa la API no deja cerrar: lo que saldría del efectivo no se muestra en ninguna cuenta.
-  return entries.filter((entry) => entry.accountId !== '');
-}
-
-/** Lo que sale de cada cuenta con los movimientos que hará el cierre (en positivo). */
-export const autoOutByAccount = (day: DayView, choices: CloseChoices): Map<string, number> => closingOutByAccount(plannedClosingEntries(day, choices));
-
-/** Una salida del resumen. `planned` = la hará el cierre (el día sigue abierto). */
-export interface OutflowItem {
-  account: string;
-  note: string | null;
-  amount: number;
-  planned: boolean;
-}
-
-export interface OutflowGroup {
-  type: CashEntryType;
-  label: string;
-  total: number;
-  /** De ese total, lo que sale al cerrar el día. */
-  planned: number;
-  items: OutflowItem[];
-}
-
-export interface OutflowSummary {
-  groups: OutflowGroup[];
-  total: number;
-  planned: number;
-}
-
-/** No es plata que se va del negocio: un traslado solo la cambia de cuenta y el descuadre se ve en el cuadre. */
-const NOT_OUTFLOWS: ReadonlySet<CashEntryType> = new Set(['TRANSFER', 'DISCREPANCY']);
-
-/**
- * «Salidas del día» (decisión del usuario 2026-12-01): en qué salió la plata, agrupada por tipo (pagos de facturas como el
- * arriendo o los servicios, pago al mecánico, gastos, almuerzos…), de la más grande a la más pequeña. `planned` = lo que hará el
- * cierre de un día abierto (un día cerrado ya lo tiene en sus movimientos: se pasa vacío).
- */
-export function outflowsByType(day: DayView, planned: readonly ClosingEntry[]): OutflowSummary {
-  const accountName = new Map(day.accounts.map((a) => [a.id, a.name]));
-  const items: Array<OutflowItem & { type: CashEntryType }> = [
-    ...day.entries
-      .filter((e) => e.amount < 0 && !NOT_OUTFLOWS.has(e.type))
-      .map((e) => ({ type: e.type, account: e.accountName, note: e.note, amount: -e.amount, planned: false })),
-    ...planned.map((e) => ({ type: e.type, account: accountName.get(e.accountId) ?? '', note: e.note, amount: -e.amount, planned: true })),
-  ];
-  const groups = new Map<CashEntryType, OutflowGroup>();
-  for (const { type, ...item } of items) {
-    const group = groups.get(type) ?? { type, label: CASH_ENTRY_LABELS[type], total: 0, planned: 0, items: [] };
-    group.total += item.amount;
-    if (item.planned) group.planned += item.amount;
-    group.items.push(item);
-    groups.set(type, group);
-  }
-  const sorted = [...groups.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'es'));
-  return {
-    groups: sorted,
-    total: sorted.reduce((sum, g) => sum + g.total, 0),
-    planned: sorted.reduce((sum, g) => sum + g.planned, 0),
-  };
+  return closingOutByAccount(entries.filter((entry) => entry.accountId !== ''));
 }
 
 /** Lo que los libros esperan en la cuenta al final del día. Un día cerrado muestra la cifra guardada. */

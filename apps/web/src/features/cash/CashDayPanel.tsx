@@ -5,8 +5,7 @@ import { useToast } from '../../components/Toast';
 import { CashCount, Difference } from './CashCount';
 import { CashEntries } from './CashEntries';
 import { CashEntryDialog, type EntryKind } from './CashEntryDialog';
-import { CashOutflows } from './CashOutflows';
-import { autoOutByAccount, buildCountRows, followingDay, formatDay, outflowsByType, plannedClosingEntries, previousDay } from './cashMath';
+import { autoOutByAccount, buildCountRows, followingDay, formatDay, previousDay } from './cashMath';
 import { useCashActions, useCashDay, useRefreshCash, type ConfiguredOverview, type DayView } from './cashQueries';
 
 type Tone = 'accent' | 'ok' | 'warn' | 'mechanic' | 'neutral';
@@ -58,13 +57,10 @@ function DayBody({ view }: { view: DayView }) {
   const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState('');
 
-  const choices = useMemo(
-    () => ({ lunchSeller, lunchMechanic: view.isSaturday && lunchMechanic, refundAccounts }),
+  const autoOut = useMemo(
+    () => autoOutByAccount(view, { lunchSeller, lunchMechanic: view.isSaturday && lunchMechanic, refundAccounts }),
     [view, lunchSeller, lunchMechanic, refundAccounts],
   );
-  const autoOut = useMemo(() => autoOutByAccount(view, choices), [view, choices]);
-  // Un día cerrado ya tiene en sus movimientos lo que hizo el cierre: no se suma otra vez.
-  const outflows = useMemo(() => outflowsByType(view, open ? plannedClosingEntries(view, choices) : []), [view, open, choices]);
   const rows = useMemo(() => buildCountRows(view, autoOut, typed), [view, autoOut, typed]);
   const difference = rows.reduce((sum, r) => sum + r.difference, 0);
   const collected = view.accounts.reduce((sum, a) => sum + a.salesIn, 0);
@@ -160,8 +156,6 @@ function DayBody({ view }: { view: DayView }) {
           cliente abone, entra el día del abono.
         </p>
       )}
-
-      <CashOutflows summary={outflows} />
 
       <section className="space-y-3" aria-labelledby="mov-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
