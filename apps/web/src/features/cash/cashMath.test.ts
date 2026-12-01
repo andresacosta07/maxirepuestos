@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { autoOutByAccount, buildCountRows, countRow, expectedFor, followingDay, formatDay, previousDay } from './cashMath';
-import type { DayAccount, DayView } from './cashQueries';
+import {
+  autoOutByAccount,
+  buildCountRows,
+  countRow,
+  expectedFor,
+  followingDay,
+  formatDay,
+  outflowsByType,
+  plannedClosingEntries,
+  previousDay,
+} from './cashMath';
+import type { DayAccount, DayEntry, DayView } from './cashQueries';
 
 const account = (id: string, kind: 'CASH' | 'DIGITAL', over: Partial<DayAccount> = {}): DayAccount => ({
   id,
@@ -121,5 +131,61 @@ describe('filas del cuadre', () => {
       accounts: [account('cash', 'CASH', { openingBalance: 10, salesIn: 5, snapshot: { otherIn: 2, out: 3, expected: 14, counted: 12, difference: -2 } })],
     });
     expect(buildCountRows(closed, new Map(), { cash: '999' })[0]).toMatchObject({ entriesIn: 2, out: 3, expected: 14, counted: 12, difference: -2 });
+  });
+});
+
+const entry = (type: DayEntry['type'], accountId: string, amount: number, note: string | null, over: Partial<DayEntry> = {}): DayEntry => ({
+  id: `${type}-${accountId}-${amount}`,
+  type,
+  accountId,
+  accountName: accountId === 'cash' ? 'Efectivo' : 'Nequi',
+  amount,
+  note,
+  groupId: null,
+  source: 'MANUAL',
+  createdBy: 'Andres',
+  createdAt: '2026-11-27T15:00:00.000Z',
+  ...over,
+});
+
+describe('salidas del día por tipo', () => {
+  const withEntries = day({
+    entries: [
+      entry('EXPENSE', 'cash', -5_000, 'TINTO'),
+      entry('BILL_PAYMENT', 'nequi', -2_000_000, 'ARRIENDO DICIEMBRE'),
+      entry('EXPENSE', 'cash', -3_000, 'PAPELERÍA'),
+      entry('BILL_PAYMENT', 'cash', -120_000, 'ENERGÍA'),
+      entry('TRANSFER', 'cash', -50_000, 'A NEQUI', { groupId: 'g1' }),
+      entry('TRANSFER', 'nequi', 50_000, 'DESDE EFECTIVO', { groupId: 'g1' }),
+      entry('DISCREPANCY', 'cash', -1_000, 'Ajuste'),
+      entry('WITHDRAWAL', 'nequi', 30_000, 'Entrada'), // positivo: no es salida
+    ],
+  });
+
+  it('agrupa por tipo, de la más grande a la más pequeña, sin traslados ni descuadres', () => {
+    const summary = outflowsByType(withEntries, []);
+    expect(summary.groups.map((g) => [g.label, g.total, g.items.length])).toEqual([
+      ['Pago de factura', 2_120_000, 2],
+      ['Gasto', 8_000, 2],
+    ]);
+    expect(summary.groups[0]?.items[0]).toEqual({ account: 'Nequi', note: 'ARRIENDO DICIEMBRE', amount: 2_000_000, planned: false });
+    expect(summary).toMatchObject({ total: 2_128_000, planned: 0 });
+  });
+
+  it('con el día abierto suma lo que hará el cierre (mecánico y almuerzo), marcado aparte', () => {
+    const planned = plannedClosingEntries(withEntries, { lunchSeller: true, lunchMechanic: false, refundAccounts: {} });
+    const summary = outflowsByType(withEntries, planned);
+    expect(summary.groups.map((g) => [g.label, g.total, g.planned])).toEqual([
+      ['Pago de factura', 2_120_000, 0],
+      ['Pago al mecánico', 250_000, 250_000],
+      ['Almuerzo', 10_000, 10_000],
+      ['Gasto', 8_000, 0],
+    ]);
+    expect(summary.groups[1]?.items[0]).toMatchObject({ account: 'cash', planned: true });
+    expect(summary).toMatchObject({ total: 2_388_000, planned: 260_000 });
+  });
+
+  it('sin salidas queda vacío', () => {
+    expect(outflowsByType(day(), [])).toEqual({ groups: [], total: 0, planned: 0 });
   });
 });

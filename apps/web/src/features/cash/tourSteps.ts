@@ -16,6 +16,11 @@ export const CASH_TOUR: readonly TourStep[] = [
     body: 'Empieza en el primer día pendiente. Verás las ventas, lo cobrado por cuenta y lo que queda por cobrar (el crédito no afecta el cierre).',
   },
   {
+    target: 'cash-outflows',
+    title: 'Salidas del día',
+    body: 'En qué salió la plata, por tipo: pagos de facturas (arriendo, servicios…), pago al mecánico, gastos, almuerzos y devoluciones, con el detalle y la cuenta de cada una. Lo marcado «al cerrar» lo descuenta el cierre del día.',
+  },
+  {
     target: 'cash-day',
     title: 'Movimientos y cierre automático',
     body: 'Con los botones «+» registras gastos (siempre salen del efectivo), traslados entre cuentas, comisiones (como las de Mercado Libre) y retiros. Al cerrar, el sistema descuenta solo el pago al mecánico, el almuerzo y las devoluciones de ventas anuladas.',
