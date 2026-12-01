@@ -18,10 +18,10 @@
 
 ## 2. Hallazgos de la auditoría que faltan (en este orden)
 
-> Seguridad, integridad de datos y uso diario: TERMINADOS (2026-11-26). Queda solo mantenimiento.
+> Seguridad, integridad de datos, uso diario y mantenimiento: TERMINADOS (2026-12-01). No queda ningún hallazgo por corregir.
 
 ### Mantenimiento
-- [ ] Traducir al español los comentarios viejos que siguen en inglés (decisión del usuario 2026-11-26: en una pasada aparte, al final).
+- [x] (2026-12-01) Comentarios viejos en inglés: DECISIÓN DEL DUEÑO, se quedan como están (no se traducen). Los comentarios nuevos sí van en español.
 - [x] (2026-12-01) B-19, B-20, B-22: duplicaciones pequeñas y servicios grandes (código ordenado; la app hace lo mismo).
 - [x] (2026-12-01) B-26: accesibilidad menor (menú «Más acciones» con flechas, foco dentro de la guía, avisos de error que duran más y se pueden cerrar, pestañas unidas a su panel, ⓘ de 24 px, desactivados legibles). El título de la pestaña ya cambiaba por pantalla (2026-11-28).
 - B-29 y B-32 son informativos (cobertura y versiones mayores): se planean aparte.

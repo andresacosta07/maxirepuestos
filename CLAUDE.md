@@ -13,7 +13,7 @@ Si algún día se necesita acceso externo/móvil, migrar a PostgreSQL cambiando 
 
 ## Idioma
 - Código (variables, funciones, tablas, columnas, commits, ramas): INGLÉS.
-- COMENTARIOS Y DOCUMENTACIÓN DEL CÓDIGO (JSDoc, comentarios de línea, comentarios SQL de migraciones y de scripts): ESPAÑOL (decisión del usuario 2026-11-26). Los comentarios viejos en inglés se traducen cuando se toca ese archivo.
+- COMENTARIOS Y DOCUMENTACIÓN DEL CÓDIGO (JSDoc, comentarios de línea, comentarios SQL de migraciones y de scripts): ESPAÑOL (decisión del usuario 2026-11-26). Los comentarios viejos en inglés se dejan como están (decisión del usuario 2026-12-01: no se traducen); solo los comentarios NUEVOS van en español.
 - Interfaz, mensajes al usuario y documentación de negocio: ESPAÑOL.
 - Enums en inglés en BD/API; etiquetas en español solo en la UI (mapas en packages/shared).
 
