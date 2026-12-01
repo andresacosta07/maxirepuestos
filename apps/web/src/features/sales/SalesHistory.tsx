@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { usePageFor } from '../../lib/usePageFor';
-import { SALE_STATUSES, SALE_STATUS_LABELS, formatCop } from '@maxi/shared';
+import { SALE_STATUSES, SALE_STATUS_LABELS, bogotaDay, formatCop } from '@maxi/shared';
 import { ChevronIcon, SearchIcon, TagIcon } from '../../components/Icons';
 import { dash, formatDateTime, formatInt } from '../../lib/format';
+import { accountLook } from '../cash/accountStyle';
 import { useDebounced } from '../inventory/useDebounced';
+import { collectedRange } from './collectedRange';
 import { SaleDetailDialog } from './SaleDetailDialog';
+import { SalesCollectedSummary } from './SalesCollectedSummary';
 import { STATUS_STYLE } from './saleStatus';
-import { useSales, type SaleFilters } from './salesQueries';
+import { useSaleOptions, useSales, useSalesCollected, type SaleFilters } from './salesQueries';
 
 const EMPTY: SaleFilters = { q: '', from: '', to: '', status: '', page: 1 };
 
@@ -20,6 +23,12 @@ export function SalesHistory() {
   const sales = useSales({ ...filters, q, page });
   const hasFilters = filters.q !== '' || filters.from !== '' || filters.to !== '' || filters.status !== '';
   const invalidRange = filters.from !== '' && filters.to !== '' && filters.from > filters.to;
+
+  // «Cobrado» por cuenta: el período de las fechas de arriba (sin fechas, hoy), para comparar con el cierre de caja.
+  const today = bogotaDay(new Date());
+  const collected = useSalesCollected(collectedRange(filters.from, filters.to, today));
+  // El tipo de cada cuenta (efectivo o digital) da su color, el mismo del cierre de caja.
+  const kindOf = new Map((useSaleOptions().data?.accounts ?? []).map((a) => [a.id, a.kind]));
 
   const set = (patch: Partial<SaleFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const data = sales.data;
@@ -80,6 +89,8 @@ export function SalesHistory() {
         {invalidRange && <p className="text-xs font-medium text-danger">La fecha «desde» no puede ser posterior a «hasta».</p>}
       </div>
 
+      {collected.data && !invalidRange && <SalesCollectedSummary data={collected.data} today={today} fetching={collected.isPlaceholderData} />}
+
       {sales.isError ? (
         <div className="flex flex-col items-center gap-3 px-6 py-14 text-center" role="alert">
           <p className="font-semibold">No pudimos cargar las ventas</p>
@@ -104,12 +115,12 @@ export function SalesHistory() {
         </div>
       ) : (
         <div className="overflow-x-auto" aria-busy={sales.isFetching}>
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <caption className="sr-only">Ventas realizadas</caption>
             <thead className="text-xs uppercase tracking-wide text-muted">
               <tr>
-                {['Venta', 'Fecha', 'Cliente', 'Vehículo', 'Total', 'Saldo', 'Estado'].map((h, i) => (
-                  <th key={h} scope="col" className={`px-3 py-3 font-semibold ${i === 4 || i === 5 ? 'text-right' : ''}`}>
+                {['Venta', 'Fecha', 'Cliente', 'Vehículo', 'Total', 'Pagado con', 'Saldo', 'Estado'].map((h, i) => (
+                  <th key={h} scope="col" className={`px-3 py-3 font-semibold ${i === 4 || i === 6 ? 'text-right' : ''}`}>
                     {h}
                   </th>
                 ))}
@@ -141,6 +152,28 @@ export function SalesHistory() {
                     <span className="block text-xs text-muted">{dash(s.vehicleModel)}</span>
                   </td>
                   <td className="tabular whitespace-nowrap px-3 py-3 text-right font-semibold">{formatCop(s.total)}</td>
+                  <td className="px-3 py-3">
+                    {s.paidBy.length === 0 ? (
+                      <span className="text-muted">—</span>
+                    ) : (
+                      // Un renglón por cuenta, con el valor alineado a la derecha: se lee igual con una o con varias formas de pago.
+                      <ul className="grid min-w-[13rem] grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-sm">
+                        {s.paidBy.map((p) => (
+                          <li key={p.accountId} className="contents">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ background: accountLook({ name: p.account, kind: kindOf.get(p.accountId) ?? '' }).fill }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate" title={p.account}>
+                              {p.account}
+                            </span>
+                            <span className="tabular text-right">{formatCop(p.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
                   <td
                     className={`tabular whitespace-nowrap px-3 py-3 text-right ${s.balance > 0 && s.status !== 'VOID' ? 'font-semibold text-warn' : 'text-muted'}`}
                   >

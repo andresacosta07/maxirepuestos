@@ -150,6 +150,8 @@ export interface SaleSummary {
   /** Lo que se quedó el marketplace (0 en el local). */
   commission: number;
   balance: number;
+  /** Cómo se pagó: el total por cuenta de todos sus pagos (lo que pagó el cliente). */
+  paidBy: Array<{ accountId: string; account: string; amount: number }>;
 }
 
 export interface SaleDetailLine {

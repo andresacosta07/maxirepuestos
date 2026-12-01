@@ -28,6 +28,7 @@ const SALESPERSON_ROUTES = [
   // Sales and the read-only product lookup inside it.
   'GET /api/sales/options',
   'GET /api/sales',
+  'GET /api/sales/collected',
   'POST /api/sales/price-check',
   'POST /api/sales',
   'GET /api/sales/:id',

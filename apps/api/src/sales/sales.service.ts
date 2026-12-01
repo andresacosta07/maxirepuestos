@@ -2,7 +2,9 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, U
 import type { Prisma } from '@prisma/client';
 import {
   MECHANIC_SHARE,
+  bogotaDay,
   buildReceipt,
+  collectedByAccount,
   buildSearchText,
   formatCop,
   formatSaleCode,
@@ -20,6 +22,8 @@ import {
   type SaleListQuery,
   type SalePaymentCreateInput,
   type SaleProfitResponse,
+  type SalesCollected,
+  type SalesCollectedQuery,
   type SaleStatus,
   type SaleVoidInput,
 } from '@maxi/shared';
@@ -105,6 +109,42 @@ export class SalesService {
       this.prisma.sale.count({ where }),
     ]);
     return { items: rows.map(serializeSaleSummary), total, page: query.page, pageSize: query.pageSize };
+  }
+
+  /**
+   * Lo cobrado por cuenta en un período, con la MISMA regla del cierre de caja: los pagos por el día en que se recibieron
+   * (también abonos de ventas de días anteriores) y, en Mercado Libre, el neto. Para comparar fácil con el cierre.
+   */
+  async collected(query: SalesCollectedQuery): Promise<SalesCollected> {
+    const range = dayRange(query.from, query.to);
+    const [rows, sold] = await Promise.all([
+      this.prisma.salePayment.findMany({
+        where: { createdAt: range },
+        select: {
+          amount: true,
+          fee: true,
+          account: { select: { id: true, name: true, kind: true, sortOrder: true } },
+          sale: { select: { createdAt: true, status: true } },
+        },
+      }),
+      // Lo vendido en el período (sin anuladas), para el cuadre «vendido → entró a las cuentas».
+      this.prisma.sale.aggregate({ where: { createdAt: range, status: { not: 'VOID' } }, _sum: { total: true }, _count: true }),
+    ]);
+    return collectedByAccount(
+      rows.map((r) => ({
+        accountId: r.account.id,
+        accountName: r.account.name,
+        accountKind: r.account.kind,
+        sortOrder: r.account.sortOrder,
+        amount: r.amount,
+        fee: r.fee,
+        saleDay: bogotaDay(r.sale.createdAt),
+        saleVoided: r.sale.status === 'VOID',
+      })),
+      query.from,
+      query.to,
+      { total: sold._sum.total ?? 0, count: sold._count },
+    );
   }
 
   /** Un abono a una venta a crédito; la venta pasa a PAGADA cuando el saldo llega a cero. */

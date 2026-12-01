@@ -114,7 +114,7 @@ function DayBody({ view }: { view: DayView }) {
           icon={<CashIcon />}
           label="Cobrado hoy (entró a las cuentas)"
           value={formatCop(collected)}
-          hint="Lo pagado de las ventas de hoy + abonos de ventas anteriores"
+          hint={`Lo pagado de las ventas de hoy + abonos de ventas anteriores${view.marketplaceFees > 0 ? ` − comisión de Mercado Libre (${formatCop(view.marketplaceFees)})` : ''}`}
         />
         <Stat
           tone="warn"

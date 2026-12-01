@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { formatSaleCode, type SaleChannel, type SaleDetail, type SaleLineType, type SaleStatus, type SaleSummary } from '@maxi/shared';
+import { formatSaleCode, paidByAccount, type SaleChannel, type SaleDetail, type SaleLineType, type SaleStatus, type SaleSummary } from '@maxi/shared';
 
 /**
  * Lo que muestra una venta a quienes pueden leerla (administrador y vendedor).
@@ -52,6 +52,8 @@ export const SALE_LIST_SELECT = {
   channel: true,
   commission: true,
   user: { select: { name: true } },
+  // Cómo se pagó cada venta (cuenta y monto), para la columna «Pagado con».
+  payments: { select: { amount: true, account: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.SaleSelect;
 
 type SaleListRow = Prisma.SaleGetPayload<{ select: typeof SALE_LIST_SELECT }>;
@@ -74,6 +76,7 @@ export function serializeSaleSummary(row: SaleListRow): SaleSummary {
     channel: row.channel as SaleChannel,
     commission: row.commission,
     balance: row.total - row.paidTotal,
+    paidBy: paidByAccount(row.payments),
   };
 }
 
@@ -102,6 +105,7 @@ export function serializeSale(row: SaleRow): SaleDetail {
     channel: row.channel as SaleChannel,
     commission: row.commission,
     balance: row.total - row.paidTotal,
+    paidBy: paidByAccount(row.payments),
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidReason: row.voidReason,
     lines: row.lines.map((line) => ({ ...line, type: line.type as SaleLineType })),

@@ -9,7 +9,9 @@ import {
   type SaleCreateInput,
   type SaleListQuery,
   type SalePaymentCreateInput,
+  type SalesCollectedQuery,
   type SaleVoidInput,
+  salesCollectedQuerySchema,
 } from '@maxi/shared';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -43,6 +45,12 @@ export class SalesController {
   @Get()
   list(@Query(new ZodValidationPipe(saleListQuerySchema)) query: SaleListQuery) {
     return this.sales.list(query);
+  }
+
+  /** Lo cobrado por cuenta en un período (antes de `:id` para que «collected» no se tome como una venta). */
+  @Get('collected')
+  collected(@Query(new ZodValidationPipe(salesCollectedQuerySchema)) query: SalesCollectedQuery) {
+    return this.sales.collected(query);
   }
 
   @Throttle({ default: { limit: PRICE_CHECKS_PER_MINUTE, ttl: 60_000 } })

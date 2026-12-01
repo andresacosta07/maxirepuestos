@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccountKind, SaleDetail, SaleProfitResponse, SaleStatus, SaleSummary } from '@maxi/shared';
+import type { AccountKind, SaleDetail, SaleProfitResponse, SalesCollected, SaleStatus, SaleSummary } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 import type { Page } from '../../lib/types';
@@ -116,6 +116,15 @@ function saleParams(filters: SaleFilters): string {
 
 export const useSales = (filters: SaleFilters) =>
   useQuery({ queryKey: ['sales', filters], queryFn: () => api.get<Page<SaleSummary>>(`/sales?${saleParams(filters)}`), placeholderData: keepPreviousData });
+
+/** Lo cobrado por cuenta en un período (null = no pedir nada: fechas al revés). La misma regla del cierre de caja. */
+export const useSalesCollected = (range: { from: string; to: string } | null) =>
+  useQuery({
+    queryKey: ['sales-collected', range],
+    queryFn: () => api.get<SalesCollected>(`/sales/collected?from=${range?.from}&to=${range?.to}`),
+    enabled: range !== null,
+    placeholderData: keepPreviousData,
+  });
 
 export const useSale = (id: string) => useQuery({ queryKey: ['sale', id], queryFn: () => api.get<SaleDetail>(`/sales/${id}`) });
 

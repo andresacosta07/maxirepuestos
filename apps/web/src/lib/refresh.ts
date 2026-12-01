@@ -25,6 +25,7 @@ export const BUSINESS_KEYS = [
   'sales',
   'sale',
   'sale-profit',
+  'sales-collected',
   // Dinero
   'cash',
   'payables',
