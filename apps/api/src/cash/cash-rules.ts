@@ -1,5 +1,5 @@
 import { UnprocessableEntityException } from '@nestjs/common';
-import { addDays, bogotaDay } from '@maxi/shared';
+import { addDays, bogotaDay, registerClosedMessage, type RegisterAction } from '@maxi/shared';
 import { readSettings, type Db } from './cash-ledger';
 
 /**
@@ -47,4 +47,18 @@ export async function assertEditableDay(db: Db, settings: Settings, day: string,
   const row = await db.cashDay.findUnique({ where: { day }, select: { status: true } });
   if (row?.status === 'CLOSED') throw new UnprocessableEntityException('Ese día está cerrado. Reábrelo para corregirlo');
   return settings.openingDate;
+}
+
+/**
+ * Ventas, abonos y anulaciones solo con la caja de HOY abierta (2026-12-01, decisión del usuario; ver shared/cash/register.ts):
+ * lo que se hiciera con el día ya cerrado quedaría por fuera del cierre. Debe correr dentro de la transacción que guarda.
+ */
+export async function assertRegisterOpen(db: Db, action: RegisterAction): Promise<void> {
+  if (await isRegisterClosed(db)) throw new UnprocessableEntityException(registerClosedMessage(action));
+}
+
+/** Si la caja de hoy (día de Bogotá) ya está cerrada. */
+export async function isRegisterClosed(db: Db, day: string = today()): Promise<boolean> {
+  const row = await db.cashDay.findUnique({ where: { day }, select: { status: true } });
+  return row?.status === 'CLOSED';
 }

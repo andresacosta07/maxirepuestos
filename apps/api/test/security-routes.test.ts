@@ -27,6 +27,8 @@ const SALESPERSON_ROUTES = [
   'POST /api/auth/change-pin',
   // Sales and the read-only product lookup inside it.
   'GET /api/sales/options',
+  // Solo dice si la caja de hoy está cerrada (para avisar antes de vender); no trae montos.
+  'GET /api/sales/register',
   'GET /api/sales',
   'GET /api/sales/collected',
   'POST /api/sales/price-check',

@@ -26,8 +26,10 @@ import {
   type SalesCollectedQuery,
   type SaleStatus,
   type SaleVoidInput,
+  type RegisterStatus,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
+import { assertRegisterOpen, isRegisterClosed, today } from '../cash/cash-rules';
 import { currentUser } from '../auth/request-context';
 import { dayRange } from '../common/day-range';
 import { guarded } from '../common/prisma-errors';
@@ -154,6 +156,7 @@ export class SalesService {
     return guarded(
       () =>
         this.prisma.$transaction(async (tx) => {
+          await assertRegisterOpen(tx, 'PAYMENT');
           const sale = await tx.sale.findUnique({ where: { id }, select: { number: true, status: true, total: true, paidTotal: true } });
           if (!sale) throw new NotFoundException('Venta no encontrada');
           if (sale.status === 'VOID') throw new UnprocessableEntityException('La venta está anulada: no recibe abonos');
@@ -197,6 +200,7 @@ export class SalesService {
     if (user.role !== 'ADMIN') throw new ForbiddenException('Solo un administrador puede anular una venta');
     return guarded(() =>
       this.prisma.$transaction(async (tx) => {
+        await assertRegisterOpen(tx, 'VOID');
         const sale = await tx.sale.findUnique({
           where: { id },
           select: { number: true, status: true, paidTotal: true, lines: { where: { type: 'PRODUCT' }, select: { productId: true, quantity: true } } },
@@ -259,6 +263,12 @@ export class SalesService {
     return { status: sale.status as SaleStatus, channel: sale.channel as SaleChannel, ...savedSaleProfit(sale) };
   }
 
+  /** Si la caja de hoy está cerrada: Ventas avisa y no deja vender, abonar ni anular hasta que un administrador reabra el día. */
+  async register(): Promise<RegisterStatus> {
+    const day = today();
+    return { day, closed: await isRegisterClosed(this.prisma, day) };
+  }
+
   async read(id: string) {
     return this.readWith(this.prisma, id);
   }
@@ -269,6 +279,7 @@ export class SalesService {
     return guarded(
       () =>
         this.prisma.$transaction(async (tx) => {
+          await assertRegisterOpen(tx, 'SALE');
           const products = await this.checkProducts(tx, input, user.role === 'ADMIN');
           const mechanicId = await this.resolveMechanic(tx, input);
           await this.checkAccounts(tx, input);

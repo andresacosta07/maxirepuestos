@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccountKind, SaleDetail, SaleProfitResponse, SalesCollected, SaleStatus, SaleSummary } from '@maxi/shared';
+import type { AccountKind, RegisterStatus, SaleDetail, SaleProfitResponse, SalesCollected, SaleStatus, SaleSummary } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 import type { Page } from '../../lib/types';
@@ -22,6 +22,13 @@ export interface PriceCheck {
   profitPct: number | null;
   allowed: boolean;
 }
+
+/**
+ * Si la caja de hoy está cerrada (no se vende, no se abona, no se anula). Se refresca con cualquier acción del negocio y cada
+ * minuto, porque el administrador puede cerrar o reabrir el día desde otro equipo.
+ */
+export const useSalesRegister = () =>
+  useQuery({ queryKey: ['sales-register'], refetchInterval: 60_000, queryFn: () => api.get<RegisterStatus>('/sales/register') });
 
 export const useSaleOptions = () => useQuery({ queryKey: ['sale-options'], staleTime: 60_000, queryFn: () => api.get<SaleOptions>('/sales/options') });
 

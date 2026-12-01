@@ -23,7 +23,8 @@ import {
   updatePayment,
   type Draft,
 } from './saleDraft';
-import { useCreateSale, usePriceChecks, useSaleOptions, type SaleResult } from './salesQueries';
+import { RegisterClosedNotice } from './RegisterClosedNotice';
+import { useCreateSale, usePriceChecks, useSaleOptions, useSalesRegister, type SaleResult } from './salesQueries';
 import type { SellerProduct } from '../catalog/sellerQueries';
 
 interface Props {
@@ -70,7 +71,9 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
   const noMechanic = hasLabor && options.data !== undefined && mechanics.length === 0;
   const belowCost = [...checks.values()].some((c) => c && !c.allowed);
   const missing = [...new Set(Object.values(errors))];
-  const canSave = missing.length === 0 && !noMechanic && !belowCost && !create.isPending;
+  // Con la caja de hoy cerrada la venta se puede seguir armando, pero no registrar (la API también lo rechaza).
+  const registerClosed = useSalesRegister().data?.closed ?? false;
+  const canSave = missing.length === 0 && !noMechanic && !belowCost && !registerClosed && !create.isPending;
 
   const patch = (update: Partial<Draft>) => setDraft((d) => ({ ...d, ...update }));
 
@@ -126,6 +129,7 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
       }
     >
       <div className="space-y-6">
+        {registerClosed && <RegisterClosedNotice />}
         <Section title="Qué se vende">
           <SaleProductSearch lines={draft.lines} onAdd={onAddProduct} />
           <SaleLines

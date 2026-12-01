@@ -11,7 +11,8 @@ import { SaleDialog } from './SaleDialog';
 import { SaleDone } from './SaleDone';
 import { SalesHistory } from './SalesHistory';
 import { EMPTY_DRAFT, addProduct, draftTotals, type Draft } from './saleDraft';
-import type { SaleResult } from './salesQueries';
+import { RegisterClosedNotice } from './RegisterClosedNotice';
+import { useSalesRegister, type SaleResult } from './salesQueries';
 
 /**
  * Ventas: the product lookup (price, stock, status, position and side; no costs and no supplier column) with an «Agregar» button
@@ -30,6 +31,7 @@ export function SalesPage() {
   const toast = useToast();
   const count = draft.lines.length;
   const total = draftTotals(draft).total;
+  const registerClosed = useSalesRegister().data?.closed ?? false;
 
   function add(product: SellerProduct) {
     const { name, detail } = productNames(product);
@@ -63,6 +65,8 @@ export function SalesPage() {
           <TagIcon size={18} /> Venta actual{count > 0 ? ` (${count})` : ''}
         </button>
       </div>
+
+      {registerClosed && <RegisterClosedNotice />}
 
       <div data-tour="sales-tabs">
         <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as 'sell' | 'history')} label="Secciones de ventas" idPrefix="sales" />

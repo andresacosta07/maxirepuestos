@@ -52,6 +52,12 @@ export class SalesController {
     return this.sales.collected(query);
   }
 
+  /** Si la caja de hoy está cerrada (para avisar antes de vender). Antes de `:id`. */
+  @Get('register')
+  register() {
+    return this.sales.register();
+  }
+
   @Throttle({ default: { limit: PRICE_CHECKS_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(200)
   @Post('price-check')
