@@ -1,5 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { PAYABLE_KINDS, PAYABLE_KIND_LABELS, PAYABLE_STATUS_LABELS, formatCop, insufficientFunds, type Payable, type PayableKind } from '@maxi/shared';
+import {
+  PAYABLE_KINDS,
+  PAYABLE_KIND_LABELS,
+  PAYABLE_STATUS_LABELS,
+  bogotaDay,
+  formatCop,
+  insufficientFunds,
+  type Payable,
+  type PayableKind,
+} from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
@@ -20,7 +29,7 @@ function Field({ id, label, children, hint }: { id: string; label: string; child
 }
 
 /** Una factura nueva: de proveedor, arriendo, servicio o cualquier otro pago. Se paga después, desde la cuenta que se elija. */
-const bogotaToday = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+const bogotaToday = (): string => bogotaDay(new Date());
 
 /** La fecha impresa en la factura del proveedor (opcional): el libro fiscal pone la compra en ese día. */
 function InvoiceDateField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
@@ -273,7 +282,7 @@ function InvoiceDateEditor({ bill }: { bill: Payable }) {
   const toast = useToast();
   const [value, setValue] = useState(bill.invoiceDate ?? '');
   const changed = value !== (bill.invoiceDate ?? '');
-  const registered = new Date(bill.createdAt).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const registered = bogotaDay(bill.createdAt);
   return (
     <div className="space-y-2 rounded-xl border border-line p-3">
       <div className="flex flex-wrap items-end gap-2">

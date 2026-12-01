@@ -1,17 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
 import { MARGIN_SOURCE_LABELS, PricingError, ROUNDING_RULE_LABELS, calculatePrice, formatCop, resolvePricing } from '@maxi/shared';
 import { formatPct } from '../lib/format';
-import { MAX_MARGIN, textToFraction } from '../lib/percent';
+import { textToFraction } from '../lib/percent';
 import { useCatalogs, useRules } from '../lib/queries';
 import { InfoTip } from './InfoTip';
 import { MoneyInput } from './MoneyInput';
-
-/** Is the typed own margin usable? (empty counts as missing). */
-export function ownMarginProblem(useGlobal: boolean, margin: string): boolean {
-  if (useGlobal) return false;
-  const value = textToFraction(margin);
-  return value === undefined || Number.isNaN(value) || value > MAX_MARGIN;
-}
 
 interface Props {
   idPrefix: string;

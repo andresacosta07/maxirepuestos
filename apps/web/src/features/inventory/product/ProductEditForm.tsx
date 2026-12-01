@@ -6,9 +6,10 @@ import { FiscalBookField } from '../../../components/FiscalBookField';
 import { PricingFields } from '../../../components/PricingFields';
 import { InfoTip } from '../../../components/InfoTip';
 import { useToast } from '../../../components/Toast';
-import { MAX_MARGIN, fractionToText, textToFraction } from '../../../lib/percent';
+import { fractionToText, textToFraction } from '../../../lib/percent';
 import { useCatalogs, useUpdateProduct, type ProductPatch } from '../../../lib/queries';
 import type { ProductDetail } from '../../../lib/types';
+import { pesosText, productFieldProblems, wholeText } from '../productFormRules';
 
 export interface EditStatus {
   dirty: boolean;
@@ -63,8 +64,6 @@ function initialState(p: ProductDetail): State {
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-const digits = (text: string): number | undefined => (text.trim() === '' ? undefined : /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
-const whole = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
 
 function Field({ id, label, tip, children }: { id: string; label: string; tip?: ReactNode; children: ReactNode }) {
   return (
@@ -97,21 +96,15 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
   const update = useUpdateProduct();
   const toast = useToast();
 
-  const cost = digits(s.costGross);
+  const cost = pesosText(s.costGross);
   const ownMargin = textToFraction(s.margin);
 
   const problems = useMemo(() => {
-    const list: string[] = [];
-    if (!s.brandId) list.push('la marca');
+    const list = productFieldProblems(s);
+    // La posición y el lado se exigen al editar solo si se tocan (para no bloquear productos viejos).
     if (s.positionId !== init.positionId || s.sideId !== init.sideId) list.push(...missingPlacement(p.category, s));
-    if (!s.ref.trim()) list.push('la referencia');
-    if (!s.application.trim()) list.push('la aplicación');
-    if (cost === undefined || Number.isNaN(cost)) list.push('el precio bruto (solo números)');
-    const [min, target] = [whole(s.stockMin), whole(s.targetStock)];
-    if (Number.isNaN(min) || Number.isNaN(target) || target < min) list.push('el stock (el objetivo no puede ser menor que el mínimo)');
-    if (!s.useGlobal && (ownMargin === undefined || Number.isNaN(ownMargin) || ownMargin > MAX_MARGIN)) list.push('la utilidad propia');
     return list;
-  }, [s, init.positionId, init.sideId, p.category, cost, ownMargin]);
+  }, [s, init.positionId, init.sideId, p.category]);
 
   const dirty = JSON.stringify(s) !== JSON.stringify(init);
   const canSave = dirty && problems.length === 0 && !!catalogs.data;
@@ -130,8 +123,8 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
       if (s.barcode !== init.barcode) patch.barcode = s.barcode.trim() || null;
       if (sameIds(s.locationIds, init.locationIds) === false) patch.locationIds = s.locationIds;
       if (s.costGross !== init.costGross) patch.costGross = typeof cost === 'number' ? cost : null;
-      if (s.stockMin !== init.stockMin) patch.stockMin = whole(s.stockMin);
-      if (s.targetStock !== init.targetStock) patch.targetStock = whole(s.targetStock);
+      if (s.stockMin !== init.stockMin) patch.stockMin = wholeText(s.stockMin);
+      if (s.targetStock !== init.targetStock) patch.targetStock = wholeText(s.targetStock);
       if (s.fiscalBook !== init.fiscalBook) patch.fiscalBook = s.fiscalBook;
       if (s.useGlobal !== init.useGlobal || s.margin !== init.margin) patch.marginPct = s.useGlobal ? null : (ownMargin as number);
       return update.mutateAsync({ id: p.id, patch });

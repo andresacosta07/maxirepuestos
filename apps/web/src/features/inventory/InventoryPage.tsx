@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ClearFiltersButton } from '../../components/ClearFiltersButton';
 import { FilterBar } from '../../components/FilterBar';
+import { FilterSelect, toOptions } from '../../components/FilterSelect';
+import { Pagination } from '../../components/Pagination';
 import { activeFilterCount } from '../../lib/filters';
-import { AlertIcon, BoxIcon, ChevronIcon, DownloadIcon, LayersIcon, PlusIcon, SearchIcon, TruckIcon, UploadIcon } from '../../components/Icons';
+import { AlertIcon, BoxIcon, DownloadIcon, LayersIcon, PlusIcon, SearchIcon, TruckIcon, UploadIcon } from '../../components/Icons';
 import { formatInt } from '../../lib/format';
 import { MoreMenu } from '../../components/MoreMenu';
-import { Select, type Option } from '../../components/Select';
 import {
   WITH_SUPPLIER,
   WITHOUT_SUPPLIER,
@@ -25,7 +26,6 @@ import { ProductTable } from './ProductTable';
 import { StockMinDialog } from './StockMinDialog';
 import { useDebounced } from './useDebounced';
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const EMPTY_FILTERS = { categoryId: '', brandId: '', supplierId: '', status: '' as StatusFilter, includeInactive: false };
 
 const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
@@ -90,20 +90,6 @@ function SummaryCard(props: SummaryCardProps) {
   );
 }
 
-function FilterSelect(props: { id: string; label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; allLabel?: string }) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={props.id} className="sr-only">
-        {props.label}
-      </label>
-      <Select id={props.id} options={props.options} value={props.value} onChange={props.onChange} emptyLabel={props.allLabel} />
-    </div>
-  );
-}
-
-const toOptions = (items: readonly { id: string; name: string; isActive?: boolean }[] | undefined): Option[] =>
-  (items ?? []).map((i) => ({ value: i.id, label: i.name, inactive: i.isActive === false }));
-
 export function InventoryPage() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -162,9 +148,6 @@ export function InventoryPage() {
   };
 
   const data = products.data;
-  const first = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const last = data ? Math.min(data.page * data.pageSize, data.total) : 0;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <div className="space-y-6">
@@ -352,46 +335,7 @@ export function InventoryPage() {
           )}
         </div>
 
-        {data && data.total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
-            <p className="tabular text-muted" aria-live="polite">
-              Mostrando {formatInt(first)}–{formatInt(last)} de {formatInt(data.total)}
-            </p>
-            <div className="flex items-center gap-2">
-              <label htmlFor="page-size" className="text-muted">
-                Por página
-              </label>
-              <select id="page-size" className="input !min-h-9 w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
-                {PAGE_SIZES.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-secondary !min-h-9 !px-2"
-                onClick={() => setPage((n) => n - 1)}
-                disabled={page <= 1}
-                aria-label="Página anterior"
-              >
-                <ChevronIcon direction="left" />
-              </button>
-              <span className="tabular min-w-16 text-center">
-                {page} / {pages}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary !min-h-9 !px-2"
-                onClick={() => setPage((n) => n + 1)}
-                disabled={page >= pages}
-                aria-label="Página siguiente"
-              >
-                <ChevronIcon direction="right" />
-              </button>
-            </div>
-          </div>
-        )}
+        {data && data.total > 0 && <Pagination id="page-size" page={page} pageSize={pageSize} total={data.total} onPage={setPage} onPageSize={setPageSize} />}
       </section>
 
       {selectedId && <ProductDialog productId={selectedId} onClose={() => setSelectedId(null)} />}

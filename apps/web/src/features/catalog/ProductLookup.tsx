@@ -1,31 +1,18 @@
 import { useState } from 'react';
 import { ClearFiltersButton } from '../../components/ClearFiltersButton';
 import { FilterBar } from '../../components/FilterBar';
+import { FilterSelect, toOptions } from '../../components/FilterSelect';
+import { Pagination } from '../../components/Pagination';
 import { activeFilterCount } from '../../lib/filters';
 import { usePageFor } from '../../lib/usePageFor';
-import { ChevronIcon, SearchIcon } from '../../components/Icons';
-import { Select, type Option } from '../../components/Select';
-import { formatInt } from '../../lib/format';
+import { SearchIcon } from '../../components/Icons';
+import type { Option } from '../../components/Select';
 import { useDebounced } from '../inventory/useDebounced';
 import { SellerProductDialog } from './SellerProductDialog';
 import { SellerProductTable } from './SellerProductTable';
 import { useSellerFilterLists, useSellerProducts, type SellerFilters, type SellerProduct, type SellerSort } from './sellerQueries';
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const EMPTY_FILTERS: SellerFilters = { q: '', categoryId: '', brandId: '', positionId: '', sideId: '', status: '', inStock: false };
-
-const toOptions = (items: ReadonlyArray<{ id: string; name: string }> | undefined): Option[] => (items ?? []).map((i) => ({ value: i.id, label: i.name }));
-
-function FilterSelect(props: { id: string; label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; allLabel: string }) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={props.id} className="sr-only">
-        {props.label}
-      </label>
-      <Select id={props.id} options={props.options} value={props.value} onChange={props.onChange} emptyLabel={props.allLabel} />
-    </div>
-  );
-}
 
 const STATUS_OPTIONS: Option[] = [
   { value: 'SOLD_OUT', label: 'Agotados' },
@@ -64,9 +51,6 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
   };
 
   const data = products.data;
-  const first = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const last = data ? Math.min(data.page * data.pageSize, data.total) : 0;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
@@ -172,44 +156,7 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
         </div>
 
         {data && data.total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
-            <p className="tabular text-muted" aria-live="polite">
-              Mostrando {formatInt(first)}–{formatInt(last)} de {formatInt(data.total)}
-            </p>
-            <div className="flex items-center gap-2">
-              <label htmlFor="seller-page-size" className="text-muted">
-                Por página
-              </label>
-              <select id="seller-page-size" className="input !min-h-9 w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
-                {PAGE_SIZES.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-secondary !min-h-9 !px-2"
-                onClick={() => setPage((n) => n - 1)}
-                disabled={page <= 1}
-                aria-label="Página anterior"
-              >
-                <ChevronIcon direction="left" />
-              </button>
-              <span className="tabular min-w-16 text-center">
-                {page} / {pages}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary !min-h-9 !px-2"
-                onClick={() => setPage((n) => n + 1)}
-                disabled={page >= pages}
-                aria-label="Página siguiente"
-              >
-                <ChevronIcon direction="right" />
-              </button>
-            </div>
-          </div>
+          <Pagination id="seller-page-size" page={page} pageSize={pageSize} total={data.total} onPage={setPage} onPageSize={setPageSize} />
         )}
       </section>
 

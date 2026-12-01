@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { missingPlacement, toUpper, type PlacementRule } from '@maxi/shared';
 import { CatalogMultiSelect, CatalogSelect } from '../../components/CatalogSelect';
-import { ownMarginProblem, PricingFields } from '../../components/PricingFields';
+import { PricingFields } from '../../components/PricingFields';
 import { Dialog } from '../../components/Dialog';
 import { FiscalBookField } from '../../components/FiscalBookField';
 import { useToast } from '../../components/Toast';
@@ -11,6 +11,7 @@ import { refreshBusinessData } from '../../lib/refresh';
 import { textToFraction } from '../../lib/percent';
 import { useCatalogs } from '../../lib/queries';
 import type { Product } from '../../lib/types';
+import { pesosText, productFieldProblems, wholeText } from './productFormRules';
 
 interface Props {
   onClose: () => void;
@@ -58,10 +59,6 @@ const EMPTY: Form = {
   fiscalBook: false,
 };
 
-/** Whole pesos typed as plain digits (no dots or commas: "300.000" would be ambiguous). */
-const pesos = (text: string): number | undefined | typeof NaN => (text.trim() === '' ? undefined : /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
-const whole = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
-
 function Field({ id, label, optional, hint, children }: { id: string; label: string; optional?: boolean; hint?: string; children: ReactNode }) {
   return (
     <div>
@@ -76,18 +73,10 @@ function Field({ id, label, optional, hint, children }: { id: string; label: str
 
 function problemsOf(f: Form, placement: PlacementRule): string[] {
   const problems: string[] = [];
-
   if (!f.categoryId) problems.push('la categoría');
-  if (!f.brandId) problems.push('la marca');
   problems.push(...missingPlacement(placement, { positionId: f.positionId, sideId: f.sideId }));
-  if (!f.ref.trim()) problems.push('la referencia');
-  if (!f.application.trim()) problems.push('la aplicación');
-  const cost = pesos(f.costGross);
-  if (cost === undefined || Number.isNaN(cost)) problems.push('el precio bruto (solo números, sin puntos)');
-  if (ownMarginProblem(f.useGlobal, f.margin)) problems.push('la utilidad propia');
-  const [quantity, min, target] = [whole(f.quantity), whole(f.stockMin), whole(f.targetStock)];
-  if (Number.isNaN(quantity)) problems.push('la cantidad inicial');
-  if (Number.isNaN(min) || Number.isNaN(target) || target < min) problems.push('el stock (el objetivo no puede ser menor que el mínimo)');
+  problems.push(...productFieldProblems(f));
+  if (Number.isNaN(wholeText(f.quantity))) problems.push('la cantidad inicial');
   return problems;
 }
 
@@ -111,11 +100,11 @@ export function ProductFormDialog({ onClose, onCreated }: Props) {
         ...(f.sideId && { sideId: f.sideId }),
         ...(f.barcode.trim() && { barcode: f.barcode.trim() }),
         locationIds: f.locationIds,
-        costGross: pesos(f.costGross),
+        costGross: pesosText(f.costGross),
         ...(!f.useGlobal && { marginPct: textToFraction(f.margin) }),
-        stockMin: whole(f.stockMin),
-        targetStock: whole(f.targetStock),
-        initialStock: whole(f.quantity),
+        stockMin: wholeText(f.stockMin),
+        targetStock: wholeText(f.targetStock),
+        initialStock: wholeText(f.quantity),
         fiscalBook: f.fiscalBook,
       });
     },

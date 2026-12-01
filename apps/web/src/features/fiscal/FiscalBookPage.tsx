@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { formatCop, type FiscalBook } from '@maxi/shared';
+import { bogotaDay, formatCop, type FiscalBook } from '@maxi/shared';
 import { useQuery } from '@tanstack/react-query';
 import { DownloadIcon } from '../../components/Icons';
 import { MonthPicker, monthLabel } from '../../components/MonthPicker';
 import { api } from '../../lib/api';
 
-const currentMonth = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }).slice(0, 7);
+const currentMonth = (): string => bogotaDay(new Date()).slice(0, 7);
 
 /** A signed amount: red when negative (the day bought more than it sold). */
 const Money = ({ value, muted }: { value: number; muted?: boolean }) => (

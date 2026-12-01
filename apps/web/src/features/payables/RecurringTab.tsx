@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { LoadErrorRow } from '../../components/LoadError';
-import { PAYABLE_KIND_LABELS, RECURRING_KINDS, formatCop, type RecurringKind } from '@maxi/shared';
+import { PAYABLE_KIND_LABELS, RECURRING_KINDS, bogotaDay, formatCop, type RecurringKind } from '@maxi/shared';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
 import { MonthPicker, monthLabel } from '../../components/MonthPicker';
@@ -108,7 +108,7 @@ function RecurringDialog({ item, onClose }: { item?: RecurringBillRow; onClose: 
   );
 }
 
-const currentMonth = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }).slice(0, 7);
+const currentMonth = (): string => bogotaDay(new Date()).slice(0, 7);
 
 /** The monthly bills (rent, utilities…) and the button that makes the month's bills from them. */
 export function RecurringTab() {

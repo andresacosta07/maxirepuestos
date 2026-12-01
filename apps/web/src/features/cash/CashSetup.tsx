@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { formatCop } from '@maxi/shared';
+import { bogotaDay, formatCop } from '@maxi/shared';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
 import { useCashActions, type UnconfiguredOverview } from './cashQueries';
 import { formatDay } from './cashMath';
 
 /** Today's date in Bogotá as YYYY-MM-DD (the shop day). */
-const todayInBogota = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+const todayInBogota = (): string => bogotaDay(new Date());
 
 /** First use: the day the books start and what the cash and each account hold that day. Typed once by the owner. */
 export function CashSetup({ overview }: { overview: UnconfiguredOverview }) {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatCop } from '@maxi/shared';
 import { ClearFiltersButton } from '../../components/ClearFiltersButton';
 import { SearchIcon } from '../../components/Icons';
-import { Select, type Option } from '../../components/Select';
+import { FilterSelect, toOptions } from '../../components/FilterSelect';
 import { activeFilterCount } from '../../lib/filters';
 import { formatInt } from '../../lib/format';
 import { StockBadge } from '../inventory/StockBadge';
@@ -79,8 +79,6 @@ function ResultRow({
     </li>
   );
 }
-
-const toOptions = (items: ReadonlyArray<{ id: string; name: string }> | undefined): Option[] => (items ?? []).map((i) => ({ value: i.id, label: i.name }));
 
 /**
  * BUSCAR DENTRO DE LA VENTA (decisión del usuario 2026-12-01): en «Venta actual» se buscan y agregan repuestos sin cerrar la
@@ -167,22 +165,24 @@ export function SaleProductSearch({ lines, onAdd }: Props) {
           />
         </div>
         <div className="min-w-0 flex-[1_1_10rem] sm:max-w-52">
-          <label htmlFor="sale-search-category" className="sr-only">
-            Categoría
-          </label>
-          <Select
+          <FilterSelect
             id="sale-search-category"
+            label="Categoría"
             options={toOptions(lists.data?.categories)}
             value={categoryId}
             onChange={pick(setCategoryId)}
-            emptyLabel="Todas las categorías"
+            allLabel="Todas las categorías"
           />
         </div>
         <div className="min-w-0 flex-[1_1_10rem] sm:max-w-52">
-          <label htmlFor="sale-search-brand" className="sr-only">
-            Marca
-          </label>
-          <Select id="sale-search-brand" options={toOptions(lists.data?.brands)} value={brandId} onChange={pick(setBrandId)} emptyLabel="Todas las marcas" />
+          <FilterSelect
+            id="sale-search-brand"
+            label="Marca"
+            options={toOptions(lists.data?.brands)}
+            value={brandId}
+            onChange={pick(setBrandId)}
+            allLabel="Todas las marcas"
+          />
         </div>
         <ClearFiltersButton count={activeFilterCount([text, categoryId, brandId])} onClear={clearAll} />
       </div>
