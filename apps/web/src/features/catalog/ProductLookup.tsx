@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ClearFiltersButton } from '../../components/ClearFiltersButton';
+import { FilterBar } from '../../components/FilterBar';
 import { activeFilterCount } from '../../lib/filters';
 import { usePageFor } from '../../lib/usePageFor';
 import { ChevronIcon, SearchIcon } from '../../components/Icons';
@@ -17,7 +18,7 @@ const toOptions = (items: ReadonlyArray<{ id: string; name: string }> | undefine
 
 function FilterSelect(props: { id: string; label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; allLabel: string }) {
   return (
-    <div className="min-w-44">
+    <div className="min-w-0">
       <label htmlFor={props.id} className="sr-only">
         {props.label}
       </label>
@@ -70,65 +71,9 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
   return (
     <>
       <section className="card" aria-label="Consulta de productos">
-        <div className="space-y-3 border-b border-line p-4">
-          <div className="relative" data-tour="sales-search">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-              <SearchIcon size={18} />
-            </span>
-            <label htmlFor="seller-search" className="sr-only">
-              Buscar productos
-            </label>
-            <input
-              id="seller-search"
-              type="search"
-              className="input !pl-10"
-              placeholder="Busca por marca, referencia o vehículo… (ej. monroe jetta)"
-              value={filters.q}
-              onChange={(e) => set('q', e.target.value)}
-              autoComplete="off"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3" data-tour="sales-filters">
-            <FilterSelect
-              id="s-status"
-              label="Estado del stock"
-              value={filters.status}
-              onChange={(v) => set('status', v as SellerFilters['status'])}
-              options={STATUS_OPTIONS}
-              allLabel="Todos los estados"
-            />
-            <FilterSelect
-              id="s-cat"
-              label="Categoría"
-              value={filters.categoryId}
-              onChange={(v) => set('categoryId', v)}
-              options={toOptions(lists.data?.categories)}
-              allLabel="Todas las categorías"
-            />
-            <FilterSelect
-              id="s-brand"
-              label="Marca"
-              value={filters.brandId}
-              onChange={(v) => set('brandId', v)}
-              options={toOptions(lists.data?.brands)}
-              allLabel="Todas las marcas"
-            />
-            <FilterSelect
-              id="s-pos"
-              label="Posición"
-              value={filters.positionId}
-              onChange={(v) => set('positionId', v)}
-              options={toOptions(lists.data?.positions)}
-              allLabel="Todas las posiciones"
-            />
-            <FilterSelect
-              id="s-side"
-              label="Lado"
-              value={filters.sideId}
-              onChange={(v) => set('sideId', v)}
-              options={toOptions(lists.data?.sides)}
-              allLabel="Todos los lados"
-            />
+        <FilterBar
+          tour="sales-filters"
+          extras={
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -138,9 +83,69 @@ export function ProductLookup({ onAdd }: { onAdd?: (product: SellerProduct) => v
               />
               Solo con existencias
             </label>
-            <ClearFiltersButton count={activeFilterCount(Object.values(filters))} onClear={() => setFilters(EMPTY_FILTERS)} />
-          </div>
-        </div>
+          }
+          clear={<ClearFiltersButton count={activeFilterCount(Object.values(filters))} onClear={() => setFilters(EMPTY_FILTERS)} />}
+          search={
+            <div className="relative" data-tour="sales-search">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+                <SearchIcon size={18} />
+              </span>
+              <label htmlFor="seller-search" className="sr-only">
+                Buscar productos
+              </label>
+              <input
+                id="seller-search"
+                type="search"
+                className="input !pl-10"
+                placeholder="Busca por marca, referencia o vehículo… (ej. monroe jetta)"
+                value={filters.q}
+                onChange={(e) => set('q', e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+          }
+        >
+          <FilterSelect
+            id="s-status"
+            label="Estado del stock"
+            value={filters.status}
+            onChange={(v) => set('status', v as SellerFilters['status'])}
+            options={STATUS_OPTIONS}
+            allLabel="Todos los estados"
+          />
+          <FilterSelect
+            id="s-cat"
+            label="Categoría"
+            value={filters.categoryId}
+            onChange={(v) => set('categoryId', v)}
+            options={toOptions(lists.data?.categories)}
+            allLabel="Todas las categorías"
+          />
+          <FilterSelect
+            id="s-brand"
+            label="Marca"
+            value={filters.brandId}
+            onChange={(v) => set('brandId', v)}
+            options={toOptions(lists.data?.brands)}
+            allLabel="Todas las marcas"
+          />
+          <FilterSelect
+            id="s-pos"
+            label="Posición"
+            value={filters.positionId}
+            onChange={(v) => set('positionId', v)}
+            options={toOptions(lists.data?.positions)}
+            allLabel="Todas las posiciones"
+          />
+          <FilterSelect
+            id="s-side"
+            label="Lado"
+            value={filters.sideId}
+            onChange={(v) => set('sideId', v)}
+            options={toOptions(lists.data?.sides)}
+            allLabel="Todos los lados"
+          />
+        </FilterBar>
 
         <div aria-busy={products.isFetching} data-tour="sales-table">
           {products.isError ? (

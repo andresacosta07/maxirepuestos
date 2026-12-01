@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ClearFiltersButton } from '../../components/ClearFiltersButton';
+import { FilterBar } from '../../components/FilterBar';
 import { activeFilterCount } from '../../lib/filters';
 import { AlertIcon, BoxIcon, ChevronIcon, DownloadIcon, LayersIcon, PlusIcon, SearchIcon, TruckIcon, UploadIcon } from '../../components/Icons';
 import { formatInt } from '../../lib/format';
@@ -91,7 +92,7 @@ function SummaryCard(props: SummaryCardProps) {
 
 function FilterSelect(props: { id: string; label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; allLabel?: string }) {
   return (
-    <div className="min-w-44">
+    <div className="min-w-0">
       <label htmlFor={props.id} className="sr-only">
         {props.label}
       </label>
@@ -246,69 +247,9 @@ export function InventoryPage() {
       </div>
 
       <section className="card" aria-label="Lista de productos">
-        <div className="space-y-3 border-b border-line p-4">
-          <div className="relative" data-tour="search">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-              <SearchIcon size={18} />
-            </span>
-            <label htmlFor="search" className="sr-only">
-              Buscar productos
-            </label>
-            <input
-              id="search"
-              ref={searchInput}
-              type="search"
-              className="input !pl-10 pr-12"
-              placeholder="Busca por marca, referencia o vehículo… (ej. monroe jetta)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              autoComplete="off"
-            />
-            <kbd
-              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-surface-2 px-1.5 text-xs text-muted sm:block"
-              aria-hidden="true"
-            >
-              /
-            </kbd>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3" data-tour="filters">
-            <FilterSelect
-              id="f-status"
-              label="Estado del stock"
-              value={filters.status}
-              onChange={(v) => setFilters((f) => ({ ...f, status: v as StatusFilter }))}
-              options={STATUS_OPTIONS.filter((o) => o.value !== '')}
-              allLabel={STATUS_OPTIONS.find((o) => o.value === '')?.label}
-            />
-            <FilterSelect
-              id="f-cat"
-              label="Categoría"
-              value={filters.categoryId}
-              onChange={(v) => setFilters((f) => ({ ...f, categoryId: v }))}
-              options={toOptions(catalogs.data?.categories)}
-              allLabel="Todas las categorías"
-            />
-            <FilterSelect
-              id="f-brand"
-              label="Marca"
-              value={filters.brandId}
-              onChange={(v) => setFilters((f) => ({ ...f, brandId: v }))}
-              options={toOptions(catalogs.data?.brands)}
-              allLabel="Todas las marcas"
-            />
-            <FilterSelect
-              id="f-supplier"
-              label="Proveedor"
-              value={filters.supplierId}
-              onChange={(v) => setFilters((f) => ({ ...f, supplierId: v }))}
-              options={[
-                { value: WITH_SUPPLIER, label: 'CON PROVEEDOR' },
-                { value: WITHOUT_SUPPLIER, label: 'SIN PROVEEDOR' },
-                ...toOptions(catalogs.data?.suppliers),
-              ]}
-              allLabel="Todos los proveedores"
-            />
+        <FilterBar
+          tour="filters"
+          extras={
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -318,9 +259,72 @@ export function InventoryPage() {
               />
               Mostrar desactivados
             </label>
-            <ClearFiltersButton count={activeFilterCount([search, ...Object.values(filters)])} onClear={clear} />
-          </div>
-        </div>
+          }
+          clear={<ClearFiltersButton count={activeFilterCount([search, ...Object.values(filters)])} onClear={clear} />}
+          search={
+            <div className="relative" data-tour="search">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+                <SearchIcon size={18} />
+              </span>
+              <label htmlFor="search" className="sr-only">
+                Buscar productos
+              </label>
+              <input
+                id="search"
+                ref={searchInput}
+                type="search"
+                className="input !pl-10 pr-12"
+                placeholder="Busca por marca, referencia o vehículo… (ej. monroe jetta)"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                autoComplete="off"
+              />
+              <kbd
+                className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-surface-2 px-1.5 text-xs text-muted sm:block"
+                aria-hidden="true"
+              >
+                /
+              </kbd>
+            </div>
+          }
+        >
+          <FilterSelect
+            id="f-status"
+            label="Estado del stock"
+            value={filters.status}
+            onChange={(v) => setFilters((f) => ({ ...f, status: v as StatusFilter }))}
+            options={STATUS_OPTIONS.filter((o) => o.value !== '')}
+            allLabel={STATUS_OPTIONS.find((o) => o.value === '')?.label}
+          />
+          <FilterSelect
+            id="f-cat"
+            label="Categoría"
+            value={filters.categoryId}
+            onChange={(v) => setFilters((f) => ({ ...f, categoryId: v }))}
+            options={toOptions(catalogs.data?.categories)}
+            allLabel="Todas las categorías"
+          />
+          <FilterSelect
+            id="f-brand"
+            label="Marca"
+            value={filters.brandId}
+            onChange={(v) => setFilters((f) => ({ ...f, brandId: v }))}
+            options={toOptions(catalogs.data?.brands)}
+            allLabel="Todas las marcas"
+          />
+          <FilterSelect
+            id="f-supplier"
+            label="Proveedor"
+            value={filters.supplierId}
+            onChange={(v) => setFilters((f) => ({ ...f, supplierId: v }))}
+            options={[
+              { value: WITH_SUPPLIER, label: 'CON PROVEEDOR' },
+              { value: WITHOUT_SUPPLIER, label: 'SIN PROVEEDOR' },
+              ...toOptions(catalogs.data?.suppliers),
+            ]}
+            allLabel="Todos los proveedores"
+          />
+        </FilterBar>
 
         <div data-tour="table" aria-busy={products.isFetching}>
           {products.isError ? (
