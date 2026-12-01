@@ -69,19 +69,36 @@ export function Tour({ steps, onClose }: TourProps) {
     };
   }, [measure]);
 
+  /** B-26 de AUDITORIA.md: Tab da la vuelta dentro de la tarjeta de la guía y nunca se va a la página de atrás. */
+  const keepFocusInside = useCallback((event: KeyboardEvent) => {
+    const node = card.current;
+    if (!node) return;
+    const items = [...node.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')];
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    const outside = !(active instanceof Node) || !node.contains(active) || active === node;
+    if (outside || (event.shiftKey ? active === first : active === last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }, []);
+
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
       else if (event.key === 'ArrowRight') next();
       else if (event.key === 'ArrowLeft') previous();
+      else if (event.key === 'Tab') keepFocusInside(event);
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       previouslyFocused?.focus();
     };
-  }, [next, previous, onClose]);
+  }, [next, previous, onClose, keepFocusInside]);
 
   const width = Math.min(window.innerWidth - MARGIN * 2, 380);
   const placement = (() => {

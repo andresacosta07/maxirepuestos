@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { formatCop } from '@maxi/shared';
 import { BottomBar } from '../../components/BottomBar';
 import { TagIcon } from '../../components/Icons';
-import { Tabs } from '../../components/Tabs';
+import { TabPanel, Tabs } from '../../components/Tabs';
 import { useToast } from '../../components/Toast';
 import { ProductLookup } from '../catalog/ProductLookup';
 import type { SellerProduct } from '../catalog/sellerQueries';
@@ -65,7 +65,9 @@ export function SalesPage() {
         <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as 'sell' | 'history')} label="Secciones de ventas" idPrefix="sales" />
       </div>
 
-      {tab === 'sell' ? <ProductLookup onAdd={add} /> : <SalesHistory />}
+      <TabPanel idPrefix="sales" active={tab}>
+        {tab === 'sell' ? <ProductLookup onAdd={add} /> : <SalesHistory />}
+      </TabPanel>
 
       {tab === 'sell' && count > 0 && !open && (
         <BottomBar label="Venta actual">

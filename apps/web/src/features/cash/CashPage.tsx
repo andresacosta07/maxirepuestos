@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { formatCop } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
-import { Tabs } from '../../components/Tabs';
+import { TabPanel, Tabs } from '../../components/Tabs';
 import { useToast } from '../../components/Toast';
 import { accountLook } from './accountStyle';
 import { Difference } from './CashCount';
@@ -149,21 +149,23 @@ export function CashPage() {
           <div data-tour="cash-tabs">
             <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as TabId)} label="Secciones del cierre" idPrefix="cash" />
           </div>
-          {tab === 'day' ? (
-            <CashDayPanel overview={data} day={picked ?? (data.nextDay <= data.today ? data.nextDay : data.today)} onDayChange={setPicked} />
-          ) : tab === 'history' ? (
-            <CashHistory
-              overview={data}
-              onOpenDay={(day) => {
-                setPicked(day);
-                setTab('day');
-              }}
-            />
-          ) : tab === 'transfers' ? (
-            <CashTransfers overview={data} />
-          ) : (
-            <MonthPanel overview={data} />
-          )}
+          <TabPanel idPrefix="cash" active={tab}>
+            {tab === 'day' ? (
+              <CashDayPanel overview={data} day={picked ?? (data.nextDay <= data.today ? data.nextDay : data.today)} onDayChange={setPicked} />
+            ) : tab === 'history' ? (
+              <CashHistory
+                overview={data}
+                onOpenDay={(day) => {
+                  setPicked(day);
+                  setTab('day');
+                }}
+              />
+            ) : tab === 'transfers' ? (
+              <CashTransfers overview={data} />
+            ) : (
+              <MonthPanel overview={data} />
+            )}
+          </TabPanel>
           {lunchOpen && <LunchDialog current={data.lunchAmount} onClose={() => setLunchOpen(false)} />}
         </>
       )}

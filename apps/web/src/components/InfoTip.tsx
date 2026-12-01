@@ -52,7 +52,7 @@ export function InfoTip({ term, label }: { term: GlossaryKey; label: string }) {
         onFocus={show}
         onBlur={() => setOpen(false)}
         onClick={() => (open ? setOpen(false) : show())}
-        className="ml-1 inline-grid h-5 w-5 place-items-center rounded-full border border-line text-[11px] font-bold leading-none text-muted transition-colors hover:border-accent hover:text-accent"
+        className="ml-1 inline-grid h-6 w-6 place-items-center rounded-full border border-line text-[11px] font-bold leading-none text-muted transition-colors hover:border-accent hover:text-accent"
       >
         i
       </button>

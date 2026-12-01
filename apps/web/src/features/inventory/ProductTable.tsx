@@ -106,7 +106,7 @@ export function ProductTable({ products, loading, sort, dir, onSort, onOpen, onE
                 <tr
                   key={p.id}
                   onClick={() => onOpen(p)}
-                  className={`cursor-pointer border-t border-line transition-colors hover:bg-accent-soft ${p.isActive ? '' : 'opacity-60'}`}
+                  className={`cursor-pointer border-t border-line transition-colors hover:bg-accent-soft ${p.isActive ? '' : 'bg-surface-2/60'}`}
                 >
                   <td className="whitespace-nowrap px-4 py-3 font-semibold">{p.brand.name}</td>
                   <td className="max-w-[22rem] px-4 py-3">
@@ -160,7 +160,7 @@ export function ProductTable({ products, loading, sort, dir, onSort, onOpen, onE
                 <button
                   type="button"
                   onClick={() => onOpen(p)}
-                  className={`block w-full p-4 text-left transition-colors hover:bg-accent-soft ${p.isActive ? '' : 'opacity-60'}`}
+                  className={`block w-full p-4 text-left transition-colors hover:bg-accent-soft ${p.isActive ? '' : 'bg-surface-2/60'}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PAYABLE_KIND_LABELS, dueState, formatCop, type DueState } from '@maxi/shared';
 import { PlusIcon } from '../../components/Icons';
-import { Tabs } from '../../components/Tabs';
+import { TabPanel, Tabs } from '../../components/Tabs';
 import { dash } from '../../lib/format';
 import { PayDialog, PayableDetailDialog, PayableFormDialog } from './PayableDialogs';
 import { RecurringTab } from './RecurringTab';
@@ -92,76 +92,78 @@ export function PayablesPage() {
         <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as typeof tab)} label="Secciones de cuentas por pagar" idPrefix="payables" />
       </div>
 
-      {tab === 'recurring' ? (
-        <RecurringTab />
-      ) : (
-        <section className="card" aria-label="Facturas">
-          {list.isError && (
-            <p role="alert" className="px-4 py-6 text-center text-sm text-danger">
-              {list.error.message}
-            </p>
-          )}
-          {list.isPending && <div className="skeleton m-4 h-40" />}
-          {data && data.items.length === 0 && (
-            <p className="px-6 py-14 text-center text-muted">{tab === 'open' ? 'No hay facturas por pagar.' : 'Aún no hay facturas pagadas.'}</p>
-          )}
-          {data && data.items.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-left text-sm">
-                <caption className="sr-only">Facturas</caption>
-                <thead className="text-xs uppercase tracking-wide text-muted">
-                  <tr>
-                    {['Factura', 'Fecha límite', 'Valor', 'Falta', tab === 'open' ? '¿Alcanza?' : 'Estado', ''].map((h, i) => (
-                      <th key={h || 'acc'} scope="col" className={`px-3 py-3 font-semibold ${i === 2 || i === 3 ? 'text-right' : ''}`}>
-                        {h || <span className="sr-only">Acciones</span>}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((b) => (
-                    <tr key={b.id} className="border-t border-line">
-                      <td className="px-3 py-3">
-                        <button type="button" className="text-left" onClick={() => setDetail(b.id)} aria-label={`Ver ${b.description}`}>
-                          <span className="block font-semibold">{b.description}</span>
-                          <span className="block text-xs text-muted">
-                            {PAYABLE_KIND_LABELS[b.kind]}
-                            {b.supplier && ` · ${b.supplier.name}`}
-                            {b.reference && ` · ${b.reference}`}
-                          </span>
-                        </button>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span className={`badge ${DUE_STYLE[dueState(b.dueDate, data.today)]}`}>{dueText(b, data.today)}</span>
-                      </td>
-                      <td className="tabular px-3 py-3 text-right">{formatCop(b.amount)}</td>
-                      <td className="tabular px-3 py-3 text-right font-semibold">{b.balance > 0 ? formatCop(b.balance) : '—'}</td>
-                      <td className="px-3 py-3">{tab === 'open' ? <Reach bill={b} /> : <span className="text-muted">{dash(b.dueDate)}</span>}</td>
-                      <td className="px-3 py-3">
-                        <div className="flex justify-end gap-1">
-                          {b.status === 'OPEN' && (
-                            <button type="button" className="btn btn-primary !min-h-8 !px-3 text-sm" onClick={() => setPaying(b)}>
-                              Pagar
-                            </button>
-                          )}
-                          <button type="button" className="btn btn-ghost !min-h-8 !px-3 text-sm" onClick={() => setDetail(b.id)}>
-                            Ver
-                          </button>
-                        </div>
-                      </td>
+      <TabPanel idPrefix="payables" active={tab}>
+        {tab === 'recurring' ? (
+          <RecurringTab />
+        ) : (
+          <section className="card" aria-label="Facturas">
+            {list.isError && (
+              <p role="alert" className="px-4 py-6 text-center text-sm text-danger">
+                {list.error.message}
+              </p>
+            )}
+            {list.isPending && <div className="skeleton m-4 h-40" />}
+            {data && data.items.length === 0 && (
+              <p className="px-6 py-14 text-center text-muted">{tab === 'open' ? 'No hay facturas por pagar.' : 'Aún no hay facturas pagadas.'}</p>
+            )}
+            {data && data.items.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-left text-sm">
+                  <caption className="sr-only">Facturas</caption>
+                  <thead className="text-xs uppercase tracking-wide text-muted">
+                    <tr>
+                      {['Factura', 'Fecha límite', 'Valor', 'Falta', tab === 'open' ? '¿Alcanza?' : 'Estado', ''].map((h, i) => (
+                        <th key={h || 'acc'} scope="col" className={`px-3 py-3 font-semibold ${i === 2 || i === 3 ? 'text-right' : ''}`}>
+                          {h || <span className="sr-only">Acciones</span>}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {data && tab === 'open' && data.summary.available !== null && data.items.length > 0 && (
-            <p className="border-t border-line px-4 py-2 text-xs text-muted">
-              «Alcanza» usa la plata disponible hoy, pagando primero lo que vence antes. Si una factura no cabe, las siguientes tampoco se adelantan.
-            </p>
-          )}
-        </section>
-      )}
+                  </thead>
+                  <tbody>
+                    {data.items.map((b) => (
+                      <tr key={b.id} className="border-t border-line">
+                        <td className="px-3 py-3">
+                          <button type="button" className="text-left" onClick={() => setDetail(b.id)} aria-label={`Ver ${b.description}`}>
+                            <span className="block font-semibold">{b.description}</span>
+                            <span className="block text-xs text-muted">
+                              {PAYABLE_KIND_LABELS[b.kind]}
+                              {b.supplier && ` · ${b.supplier.name}`}
+                              {b.reference && ` · ${b.reference}`}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`badge ${DUE_STYLE[dueState(b.dueDate, data.today)]}`}>{dueText(b, data.today)}</span>
+                        </td>
+                        <td className="tabular px-3 py-3 text-right">{formatCop(b.amount)}</td>
+                        <td className="tabular px-3 py-3 text-right font-semibold">{b.balance > 0 ? formatCop(b.balance) : '—'}</td>
+                        <td className="px-3 py-3">{tab === 'open' ? <Reach bill={b} /> : <span className="text-muted">{dash(b.dueDate)}</span>}</td>
+                        <td className="px-3 py-3">
+                          <div className="flex justify-end gap-1">
+                            {b.status === 'OPEN' && (
+                              <button type="button" className="btn btn-primary !min-h-8 !px-3 text-sm" onClick={() => setPaying(b)}>
+                                Pagar
+                              </button>
+                            )}
+                            <button type="button" className="btn btn-ghost !min-h-8 !px-3 text-sm" onClick={() => setDetail(b.id)}>
+                              Ver
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data && tab === 'open' && data.summary.available !== null && data.items.length > 0 && (
+              <p className="border-t border-line px-4 py-2 text-xs text-muted">
+                «Alcanza» usa la plata disponible hoy, pagando primero lo que vence antes. Si una factura no cabe, las siguientes tampoco se adelantan.
+              </p>
+            )}
+          </section>
+        )}
+      </TabPanel>
 
       {creating && <PayableFormDialog onClose={() => setCreating(false)} />}
       {paying && data && <PayDialog bill={paying} accounts={data.accounts} today={data.today} onClose={() => setPaying(null)} />}

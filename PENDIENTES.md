@@ -6,7 +6,7 @@
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
 - **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
-- Git con un cambio por corrección. Lint, formato, tipos y **592 pruebas** pasan (191 shared, 333 API, 68 web).
+- Git con un cambio por corrección. Lint, formato, tipos y **607 pruebas** pasan (195 shared, 333 API, 79 web).
 - **2026-12-01 (pedidos del dueño, en producción):** «Por pedir» separa lo que se acabó por ventas recientes de los agotados de antes; «Ventas realizadas» muestra con qué se pagó cada venta y lo cobrado por cuenta; **sin saldo no sale plata** (ningún pago, gasto, retiro, traslado ni pago del cierre de mes deja una cuenta en negativo); registro de traslados entre cuentas (pestaña «Traslados» del cierre de caja); filtros de Ventas e Inventario alineados; buscar y agregar repuestos dentro de «Venta actual» sin cerrarla, con filtros de categoría y marca.
 - **En producción con datos reales desde el 2026-12-01.** Cada cambio pasa por el ambiente de pruebas (QA) y la aprobación del dueño antes de producción.
 
@@ -22,8 +22,8 @@
 
 ### Mantenimiento
 - [ ] Traducir al español los comentarios viejos que siguen en inglés (decisión del usuario 2026-11-26: en una pasada aparte, al final).
-- [ ] B-19, B-20, B-22: duplicaciones pequeñas y servicios grandes (ordenar código; no cambia lo que hace la app).
-- [ ] B-26: accesibilidad menor (menú «Más acciones» con flechas, foco en la guía, avisos de error). El título de la pestaña ya cambia por pantalla (2026-11-28).
+- [x] (2026-12-01) B-19, B-20, B-22: duplicaciones pequeñas y servicios grandes (código ordenado; la app hace lo mismo).
+- [x] (2026-12-01) B-26: accesibilidad menor (menú «Más acciones» con flechas, foco dentro de la guía, avisos de error que duran más y se pueden cerrar, pestañas unidas a su panel, ⓘ de 24 px, desactivados legibles). El título de la pestaña ya cambiaba por pantalla (2026-11-28).
 - B-29 y B-32 son informativos (cobertura y versiones mayores): se planean aparte.
 
 ## 3. Siguientes fases del proyecto

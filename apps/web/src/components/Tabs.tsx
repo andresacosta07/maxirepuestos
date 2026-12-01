@@ -15,6 +15,18 @@ interface Props {
   idPrefix: string;
 }
 
+/**
+ * El contenido de la pestaña activa, unido a su pestaña (B-26 de AUDITORIA.md: antes algunas pestañas apuntaban con
+ * aria-controls a un panel que no existía). Va justo debajo de <Tabs> con el mismo `idPrefix`.
+ */
+export function TabPanel({ idPrefix, active, children }: { idPrefix: string; active: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`${idPrefix}-panel-${active}`} aria-labelledby={`${idPrefix}-tab-${active}`}>
+      {children}
+    </div>
+  );
+}
+
 /** Accessible tab bar: ← → move between tabs, Home/End jump to the first/last. */
 export function Tabs({ tabs, active, onChange, label, idPrefix }: Props) {
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
