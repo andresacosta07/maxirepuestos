@@ -98,10 +98,10 @@ export function App() {
   // Products that still need an order (not already covered by one): the menu badge draws attention to them.
   const suggestions = useSuggestions(false, isAdmin);
   const groups = suggestions.data?.groups ?? [];
-  const uncovered = (withSupplier: boolean, onlyRecent: boolean) =>
-    groups.filter((g) => (g.supplier !== null) === withSupplier).flatMap((g) => g.items.filter((i) => !i.covered && (!onlyRecent || i.recentDemand))).length;
-  // El número rojo cuenta SOLO lo que se acabó por ventas recientes (decisión del usuario 2026-12-01): la mercancía quieta no lo infla.
-  const pending = { urgent: uncovered(true, true), info: uncovered(false, false) };
+  // El número rojo cuenta SOLO lo que se acabó por ventas recientes y tiene proveedor (decisión del usuario 2026-12-01): la
+  // mercancía quieta no lo infla y los sin proveedor ya no llevan número en el menú (se ven en «Por pedir»).
+  const urgent = groups.filter((g) => g.supplier !== null).flatMap((g) => g.items.filter((i) => !i.covered && i.recentDemand)).length;
+  const pending = { urgent };
   // Bills late or due within a few days: the menu warns before the deadline.
   const billAlerts = usePayableAlerts(isAdmin).data;
   const bills = { overdue: billAlerts?.overdue ?? 0, dueSoon: billAlerts?.dueSoon ?? 0 };

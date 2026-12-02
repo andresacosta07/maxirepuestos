@@ -86,7 +86,6 @@ const label = (expanded: boolean) => `overflow-hidden whitespace-nowrap transiti
 
 export interface PendingCount {
   urgent: number;
-  info: number;
 }
 
 /** Bills late (red) or due within a few days (amber): a reminder before the deadline. */
@@ -97,14 +96,17 @@ export interface BillAlerts {
 
 interface LinksProps {
   route: Route;
-  /** Products still to order: red = with a supplier (an alert); blue = without one (information, they rarely rotate). */
+  /**
+   * Productos por pedir por ventas recientes (número rojo). Los sin proveedor ya no llevan número en el menú (decisión del usuario
+   * 2026-12-01): se ven al final de la pestaña «Por pedir».
+   */
   pending: PendingCount;
   bills: BillAlerts;
   expanded: boolean;
   onNavigate?: () => void;
 }
 
-type BadgeTone = 'danger' | 'warn' | 'info';
+type BadgeTone = 'danger' | 'warn';
 interface Badge {
   count: number;
   tone: BadgeTone;
@@ -114,17 +116,13 @@ interface Badge {
 const BADGE_CLASSES: Record<BadgeTone, string> = {
   danger: 'bg-primary text-white',
   warn: 'bg-warn-soft text-warn',
-  info: 'bg-accent-soft text-accent',
 };
-const DOT_CLASSES: Record<BadgeTone, string> = { danger: 'bg-primary', warn: 'bg-warn', info: 'bg-accent' };
+const DOT_CLASSES: Record<BadgeTone, string> = { danger: 'bg-primary', warn: 'bg-warn' };
 
 function badgesOf(target: Route, pending: PendingCount, bills: BillAlerts): Badge[] {
   const list: Badge[] =
     target === 'pedidos'
-      ? [
-          { count: pending.urgent, tone: 'danger', title: 'productos por pedir por ventas recientes' },
-          { count: pending.info, tone: 'info', title: 'productos sin proveedor (solo informativo)' },
-        ]
+      ? [{ count: pending.urgent, tone: 'danger', title: 'productos por pedir por ventas recientes' }]
       : target === 'pagos'
         ? [
             { count: bills.overdue, tone: 'danger', title: 'facturas vencidas' },
