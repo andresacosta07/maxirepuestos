@@ -6,9 +6,10 @@
 
 - **Altos:** A-1 (cambiar de PC sin perder el acceso + `npm run admin:reset-pin`) y A-2 (restaurar por comandos sin perder el `-wal`).
 - **Medios:** M-1 (mitigado, riesgo aceptado), M-2 (bloqueo de PIN atómico y progresivo), M-3 (`BACKUP_KEEP`), M-4 (`.gitignore`), M-6 (`start.bat` recompila si el código cambió), M-8 (barra de Ventas), M-9 (registros en `logs\`), M-11 y M-12 (utilidad de la venta y movimientos del cierre en `packages/shared`), M-13 (`applyMovement` solo mueve stock), M-14 (tipos de respuesta compartidos; corrigió un descuadre falso en el cierre del día de pagos del mes).
-- Git con un cambio por corrección. Lint, formato, tipos y **620 pruebas** pasan (201 shared, 337 API, 82 web).
+- Git con un cambio por corrección. Lint, formato, tipos y **625 pruebas** pasan (201 shared, 337 API, 87 web).
 - **2026-12-01 (pedidos del dueño, en producción):** «Por pedir» separa lo que se acabó por ventas recientes de los agotados de antes; «Ventas realizadas» muestra con qué se pagó cada venta y lo cobrado por cuenta; **sin saldo no sale plata** (ningún pago, gasto, retiro, traslado ni pago del cierre de mes deja una cuenta en negativo); registro de traslados entre cuentas (pestaña «Traslados» del cierre de caja); filtros de Ventas e Inventario alineados; buscar y agregar repuestos dentro de «Venta actual» sin cerrarla, con filtros de categoría y marca.
 - **2026-12-01 (tarde, en producción):** el repuesto se muestra con su nombre (categoría · aplicación) y marca/referencia debajo en ventas, comprobante, historial y tablero; la cantidad de la venta se puede borrar y escribir; **con la caja de hoy cerrada no se registran ventas, abonos ni anulaciones** (un administrador reabre el día); el menú «Pedidos» ya no muestra el número azul de productos sin proveedor.
+- **2026-12-02 (en producción):** «Por pedir» con búsqueda y filtros (proveedor, categoría, marca, marcados) en un solo panel con el conteo de marcados, atajos para marcar y un botón «Desplegar / Recoger todo»; los pedidos muestran el repuesto por categoría · aplicación (la solicitud al proveedor conserva marca y referencia y suma la «Descripción»).
 - **En producción con datos reales desde el 2026-12-01.** Cada cambio pasa por el ambiente de pruebas (QA) y la aprobación del dueño antes de producción.
 
 ## 1. Antes de usar la app en el taller
