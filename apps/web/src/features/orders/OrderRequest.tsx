@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { productName } from '@maxi/shared';
 import { createPortal } from 'react-dom';
 import { useToast } from '../../components/Toast';
 import { formatDateTime, formatInt } from '../../lib/format';
@@ -14,7 +15,7 @@ export interface RequestData {
   supplierName: string;
   /** The representative at the supplier (shown as "Atención"). */
   contactName?: string | null;
-  lines: Array<{ id: string; brand: string; ref: string; application: string; quantity: number }>;
+  lines: Array<{ id: string; brand: string; ref: string; category: string; application: string; quantity: number }>;
 }
 
 const requestDataOf = (order: OrderDetail): RequestData => ({
@@ -22,7 +23,7 @@ const requestDataOf = (order: OrderDetail): RequestData => ({
   createdAt: order.createdAt,
   supplierName: order.supplier.name,
   contactName: order.supplier.contactName,
-  lines: order.lines.map((l) => ({ id: l.id, brand: l.brand, ref: l.ref, application: l.application, quantity: l.quantityOrdered })),
+  lines: order.lines.map((l) => ({ id: l.id, brand: l.brand, ref: l.ref, category: l.category, application: l.application, quantity: l.quantityOrdered })),
 });
 
 /** The request as a document: the same markup is shown on screen and printed (browser "Save as PDF"). */
@@ -54,7 +55,7 @@ export function RequestDocument({ data, note = '' }: { data: RequestData; note?:
               Referencia
             </th>
             <th scope="col" className="py-1.5 pr-2">
-              Aplicación
+              Descripción
             </th>
             <th scope="col" className="py-1.5 text-right">
               Cantidad
@@ -66,8 +67,8 @@ export function RequestDocument({ data, note = '' }: { data: RequestData; note?:
             <tr key={l.id} className="border-b border-neutral-300 align-top">
               <td className="py-1.5 pr-2 tabular">{index + 1}</td>
               <td className="py-1.5 pr-2 font-semibold">{l.brand}</td>
-              <td className="py-1.5 pr-2 font-semibold">{l.ref}</td>
-              <td className="py-1.5 pr-2">{l.application}</td>
+              <td className="whitespace-nowrap py-1.5 pr-2 font-semibold">{l.ref}</td>
+              <td className="py-1.5 pr-2">{productName(l)}</td>
               <td className="py-1.5 text-right text-base font-semibold tabular">{formatInt(l.quantity)}</td>
             </tr>
           ))}

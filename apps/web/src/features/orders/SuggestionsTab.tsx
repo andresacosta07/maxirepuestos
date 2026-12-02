@@ -5,6 +5,7 @@ import { useToast } from '../../components/Toast';
 import { dash, formatInt } from '../../lib/format';
 import { useCatalogs, useSuggestions } from '../../lib/queries';
 import type { Named, OrderDetail, Suggestion } from '../../lib/types';
+import { PartName } from '../../components/PartName';
 import { StockBadge } from '../inventory/StockBadge';
 import { activeFilterCount } from '../../lib/filters';
 import { lastExitLabel, splitByDemand } from './demand';
@@ -35,48 +36,6 @@ function GroupCheckbox({ chosen, total, label, onChange }: { chosen: number; tot
       aria-label={label}
       title={label}
     />
-  );
-}
-
-interface BarProps {
-  total: number;
-  chosen: number;
-  onAll: () => void;
-  onNone: () => void;
-  onRecent: () => void;
-  onSoldOut: () => void;
-  onCollapseAll: (collapsed: boolean) => void;
-}
-
-function SelectionBar(props: BarProps) {
-  return (
-    <div className="card flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
-      <span className="mr-2">
-        <strong className="tabular">{formatInt(props.chosen)}</strong> de <span className="tabular">{formatInt(props.total)}</span> productos marcados
-      </span>
-      <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onRecent}>
-        Marcar solo ventas recientes
-      </button>
-      <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onAll}>
-        Marcar todo
-      </button>
-      <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onNone}>
-        Desmarcar todo
-      </button>
-      <button type="button" className="btn btn-secondary !min-h-9" onClick={props.onSoldOut}>
-        Marcar solo agotados
-      </button>
-      <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
-      <button type="button" className="btn btn-ghost !min-h-9" onClick={() => props.onCollapseAll(true)}>
-        Recoger todo
-      </button>
-      <button type="button" className="btn btn-ghost !min-h-9" onClick={() => props.onCollapseAll(false)}>
-        Desplegar todo
-      </button>
-      <span className="w-full text-xs text-muted">
-        La casilla del título de cada proveedor marca o desmarca todo su grupo y cada subgrupo tiene la suya; la flecha recoge o despliega.
-      </span>
-    </div>
   );
 }
 
@@ -178,7 +137,14 @@ export function SuggestionsTab() {
   function review(supplierId: string, supplierName: string, rows: Row[]) {
     const lines = rows
       .filter((r) => isPicked(r.item) && validQuantity(r.item))
-      .map((r) => ({ productId: r.item.productId, brand: r.item.brand, ref: r.item.ref, application: r.item.application, quantity: parsedQuantity(r.item) }));
+      .map((r) => ({
+        productId: r.item.productId,
+        brand: r.item.brand,
+        ref: r.item.ref,
+        category: r.item.category,
+        application: r.item.application,
+        quantity: parsedQuantity(r.item),
+      }));
     if (!supplierId || lines.length === 0) return;
     setDraft({ supplierId, supplierName, lines });
   }
@@ -202,12 +168,8 @@ export function SuggestionsTab() {
           aria-label={`Incluir ${item.brand} ${item.ref} en el pedido`}
         />
       </td>
-      <td className="max-w-[24rem] px-2 py-3">
-        <span className="font-semibold">
-          {item.brand} <span className="text-muted">·</span> {item.ref}
-        </span>
-        <span className="line-clamp-1 block text-muted">{item.application}</span>
-        <span className="font-mono text-xs text-muted">{item.sku}</span>
+      <td className="max-w-[26rem] px-2 py-3">
+        <PartName category={item.category} application={item.application} brand={item.brand} partRef={item.ref} sku={item.sku} />
       </td>
       <td className="whitespace-nowrap px-2 py-3">{dash(item.position)}</td>
       <td className="whitespace-nowrap px-2 py-3">{dash(item.side)}</td>
@@ -275,49 +237,39 @@ export function SuggestionsTab() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-sm text-muted">
-          Estos son los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. En cada proveedor van marcados los
-          que se acabaron <strong className="text-text">por ventas recientes</strong> (últimos {RECENT_DEMAND_DAYS} días); los{' '}
-          <strong className="text-text">agotados de antes</strong> (mercancía quieta) van aparte y sin marcar. Revisa las cantidades, cambia el proveedor si
-          hace falta y toca «Revisar y crear pedido»: solo se guarda cuando lo confirmes. Lo que ya pediste aparece en «Pedidos realizados».
-        </p>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-[var(--color-primary)]"
-            checked={includeShortfall}
-            onChange={(e) => setIncludeShortfall(e.target.checked)}
-          />
-          Incluir los que aún no llegan al objetivo
-        </label>
-      </div>
+      <p className="max-w-3xl text-sm text-muted">
+        Los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. Van marcados los que se acabaron{' '}
+        <strong className="text-text">por ventas recientes</strong> (últimos {RECENT_DEMAND_DAYS} días); los{' '}
+        <strong className="text-text">agotados de antes</strong> (mercancía quieta) van aparte y sin marcar. Revisa las cantidades y toca «Revisar y crear
+        pedido»: solo se guarda cuando lo confirmes.
+      </p>
 
-      {groups.length > 0 && (
-        <SuggestionFilterBar
-          filters={filters}
-          onChange={changeFilters}
-          suppliers={supplierOptions}
-          categories={distinctSorted(everyRow.map((r) => r.item.category))}
-          brands={distinctSorted(everyRow.map((r) => r.item.brand))}
-          shown={shownCount}
-          total={everyRow.length}
-          hiddenPicked={hiddenPicked}
-        />
-      )}
-
-      {/* Sin nada que se pueda pedir a la vista (p. ej. solo «sin proveedor»), la barra no tendría sobre qué actuar. */}
-      {barRows.length > 0 && (
-        <SelectionBar
-          total={barRows.length}
-          chosen={barRows.filter((r) => isPicked(r.item)).length}
-          onAll={() => pickAll(barRows, true)}
-          onNone={() => pickAll(barRows, false)}
-          onRecent={() => pickAll(barRows, (item) => item.recentDemand)}
-          onSoldOut={() => pickAll(barRows, (item) => item.stockStatus === 'SOLD_OUT')}
-          onCollapseAll={(value) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER && !filtering ? true : value])))}
-        />
-      )}
+      <SuggestionFilterBar
+        filters={filters}
+        onChange={changeFilters}
+        suppliers={supplierOptions}
+        categories={distinctSorted(everyRow.map((r) => r.item.category))}
+        brands={distinctSorted(everyRow.map((r) => r.item.brand))}
+        includeShortfall={includeShortfall}
+        onIncludeShortfall={setIncludeShortfall}
+        // Sin nada que se pueda pedir a la vista (p. ej. solo «sin proveedor»), los atajos no tendrían sobre qué actuar.
+        selection={
+          barRows.length > 0
+            ? {
+                total: barRows.length,
+                chosen: barRows.filter((r) => isPicked(r.item)).length,
+                onRecent: () => pickAll(barRows, (item) => item.recentDemand),
+                onSoldOut: () => pickAll(barRows, (item) => item.stockStatus === 'SOLD_OUT'),
+                onAll: () => pickAll(barRows, true),
+                onNone: () => pickAll(barRows, false),
+              }
+            : null
+        }
+        onFoldAll={(folded) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER && !filtering ? true : folded])))}
+        shown={shownCount}
+        total={everyRow.length}
+        hiddenPicked={hiddenPicked}
+      />
 
       {groups.length > 0 && shownGroups.length === 0 && (
         <p className="card px-6 py-10 text-center text-sm text-muted">Ningún producto coincide con la búsqueda y los filtros.</p>

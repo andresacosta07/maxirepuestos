@@ -7,7 +7,7 @@ import { RequestDocument } from './OrderRequest';
 export interface OrderDraft {
   supplierId: string;
   supplierName: string;
-  lines: Array<{ productId: string; brand: string; ref: string; application: string; quantity: number }>;
+  lines: Array<{ productId: string; brand: string; ref: string; category: string; application: string; quantity: number }>;
 }
 
 interface Props {
@@ -51,7 +51,14 @@ export function DraftOrderDialog({ draft, onClose, onSaved }: Props) {
               code: 'Borrador',
               createdAt: new Date().toISOString(),
               supplierName: draft.supplierName,
-              lines: draft.lines.map((l) => ({ id: l.productId, brand: l.brand, ref: l.ref, application: l.application, quantity: l.quantity })),
+              lines: draft.lines.map((l) => ({
+                id: l.productId,
+                brand: l.brand,
+                ref: l.ref,
+                category: l.category,
+                application: l.application,
+                quantity: l.quantity,
+              })),
             }}
           />
         </div>

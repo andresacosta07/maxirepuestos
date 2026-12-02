@@ -1,10 +1,11 @@
+import { productName } from '@maxi/shared';
 import type { OrderDetail } from '../../lib/types';
 
 export const BUSINESS_NAME = 'MAXIREPUESTOS';
 
 /** The lines the supplier must serve: what was ordered, in a readable one-line-per-product form. */
 export function requestLines(order: OrderDetail): string[] {
-  return order.lines.map((l, index) => `${index + 1}. ${l.brand} ${l.ref} — ${l.application} — Cantidad: ${l.quantityOrdered}`);
+  return order.lines.map((l, index) => `${index + 1}. ${l.brand} ${l.ref} — ${productName(l)} — Cantidad: ${l.quantityOrdered}`);
 }
 
 /** The message to send to the supplier (WhatsApp / email): short, friendly and with one line per product. */

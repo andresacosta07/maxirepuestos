@@ -6,18 +6,19 @@ const order = {
   code: 'PED-000007',
   supplier: { id: 's1', name: 'ABIN', email: 'ventas@abin.com', phone: '3001234567', contactName: 'Ana' },
   lines: [
-    { brand: 'MONROE', ref: '72311', application: 'VOLKSWAGEN JETTA', quantityOrdered: 4 },
-    { brand: 'KMX', ref: 'CV19-5887', application: 'TRANSPORTER', quantityOrdered: 1 },
+    { brand: 'MONROE', ref: '72311', category: 'AMORTIGUADORES', application: 'VOLKSWAGEN JETTA', quantityOrdered: 4 },
+    { brand: 'KMX', ref: 'CV19-5887', category: 'PUNTAS', application: 'TRANSPORTER', quantityOrdered: 1 },
   ],
   totals: { units: 5 },
 } as unknown as OrderDetail;
 
 describe('mensaje al proveedor', () => {
+  // 2026-12-02: la marca y la referencia van primero (el proveedor busca por código) y luego qué es: categoría · aplicación.
   it('lista un producto por línea con su cantidad y el total', () => {
     const text = requestMessage(order, '');
     expect(text).toContain('pedido PED-000007');
-    expect(text).toContain('1. MONROE 72311 — VOLKSWAGEN JETTA — Cantidad: 4');
-    expect(text).toContain('2. KMX CV19-5887 — TRANSPORTER — Cantidad: 1');
+    expect(text).toContain('1. MONROE 72311 — AMORTIGUADORES · VOLKSWAGEN JETTA — Cantidad: 4');
+    expect(text).toContain('2. KMX CV19-5887 — PUNTAS · TRANSPORTER — Cantidad: 1');
     expect(text).toContain('Total: 5 unidades en 2 referencias.');
   });
 

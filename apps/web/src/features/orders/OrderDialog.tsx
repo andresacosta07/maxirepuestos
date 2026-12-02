@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { OPEN_ORDER_STATUSES, formatCop } from '@maxi/shared';
+import { PartName } from '../../components/PartName';
 import { Dialog } from '../../components/Dialog';
 import { Tabs } from '../../components/Tabs';
 import { dash, formatDateTime, formatInt } from '../../lib/format';
@@ -93,10 +94,7 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
             {order.lines.map((l) => (
               <tr key={l.id} className="border-t border-line align-top">
                 <td className={`px-3 py-2 ${isRemoved(l) ? 'opacity-60' : ''}`}>
-                  <span className={`font-semibold ${isRemoved(l) ? 'line-through' : ''}`}>
-                    {l.brand} <span className="text-muted">·</span> {l.ref}
-                  </span>
-                  <span className="line-clamp-1 block text-muted">{l.application}</span>
+                  <PartName category={l.category} application={l.application} brand={l.brand} partRef={l.ref} sku={l.sku} struck={isRemoved(l)} />
                   <span className="mt-1 inline-block">
                     <StockBadge status={l.stockStatus} shortfall={Math.max(l.targetStock - l.stockOnHand, 0)} onOrder={0} />
                   </span>
@@ -165,10 +163,13 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
             {extras.map((x, index) => (
               <tr key={x.product.id} className="border-t border-line bg-accent-soft/40 align-top">
                 <td className="px-3 py-2">
-                  <span className="font-semibold">
-                    {x.product.brand.name} <span className="text-muted">·</span> {x.product.manufacturerRef}
-                  </span>
-                  <span className="line-clamp-1 block text-muted">{x.product.applicationText}</span>
+                  <PartName
+                    category={x.product.category.name}
+                    application={x.product.applicationText}
+                    brand={x.product.brand.name}
+                    partRef={x.product.manufacturerRef}
+                    sku={x.product.sku}
+                  />
                   <span className="text-xs font-semibold text-accent">Producto agregado al pedido</span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">{dash(x.product.position?.name)}</td>

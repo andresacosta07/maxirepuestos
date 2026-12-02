@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PartName } from '../../components/PartName';
 import { SearchIcon } from '../../components/Icons';
 import { useProducts } from '../../lib/queries';
 import type { Product } from '../../lib/types';
@@ -68,10 +69,7 @@ export function ProductPicker({ excludeIds, onPick, onClose }: Props) {
                 onClick={() => onPick(p)}
               >
                 <span className="min-w-0">
-                  <span className="font-semibold">
-                    {p.brand.name} · {p.manufacturerRef}
-                  </span>
-                  <span className="block truncate text-xs text-muted">{p.applicationText}</span>
+                  <PartName category={p.category.name} application={p.applicationText} brand={p.brand.name} partRef={p.manufacturerRef} />
                 </span>
                 <span className="shrink-0 text-xs text-muted">
                   <span className="font-mono">{p.sku}</span> · stock {p.stockOnHand}

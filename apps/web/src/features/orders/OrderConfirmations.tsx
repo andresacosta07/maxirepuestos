@@ -1,3 +1,4 @@
+import { PartName } from '../../components/PartName';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
 import { formatInt } from '../../lib/format';
@@ -57,7 +58,7 @@ interface ReceiveProps {
   /** What arrived per order line (0 is allowed with `closeRest`). */
   entries: Array<{ lineId: string; quantity: number; closeRest?: boolean }>;
   /** Existing products that arrived without being in the order. */
-  extras?: Array<{ product: Pick<Product, 'id' | 'brand' | 'manufacturerRef' | 'applicationText' | 'stockOnHand'>; quantity: number }>;
+  extras?: Array<{ product: Pick<Product, 'id' | 'brand' | 'category' | 'manufacturerRef' | 'applicationText' | 'stockOnHand'>; quantity: number }>;
   onClose: () => void;
   onDone?: () => void;
 }
@@ -131,10 +132,7 @@ export function ReceiveOrderDialog({ order, entries, extras = [], onClose, onDon
         {rows.map(({ line, quantity, closeRest }) => (
           <li key={line.id} className="flex items-center justify-between gap-3 px-3 py-2">
             <span className="min-w-0">
-              <span className="font-semibold">
-                {line.brand} · {line.ref}
-              </span>
-              <span className="block truncate text-xs text-muted">{line.application}</span>
+              <PartName category={line.category} application={line.application} brand={line.brand} partRef={line.ref} />
               {closeRest && quantity === 0 && <span className="text-xs font-semibold text-warn">No llegó: se quita del pedido</span>}
               {closeRest && quantity > 0 && (
                 <span className="text-xs font-semibold text-warn">
@@ -156,10 +154,7 @@ export function ReceiveOrderDialog({ order, entries, extras = [], onClose, onDon
         {extras.map(({ product, quantity }) => (
           <li key={product.id} className="flex items-center justify-between gap-3 bg-accent-soft/40 px-3 py-2">
             <span className="min-w-0">
-              <span className="font-semibold">
-                {product.brand.name} · {product.manufacturerRef}
-              </span>
-              <span className="block truncate text-xs text-muted">{product.applicationText}</span>
+              <PartName category={product.category.name} application={product.applicationText} brand={product.brand.name} partRef={product.manufacturerRef} />
               <span className="text-xs font-semibold text-accent">Producto agregado al pedido</span>
             </span>
             <span className="tabular shrink-0 text-right">
