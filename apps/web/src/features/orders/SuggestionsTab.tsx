@@ -6,9 +6,12 @@ import { dash, formatInt } from '../../lib/format';
 import { useCatalogs, useSuggestions } from '../../lib/queries';
 import type { Named, OrderDetail, Suggestion } from '../../lib/types';
 import { StockBadge } from '../inventory/StockBadge';
+import { activeFilterCount } from '../../lib/filters';
 import { lastExitLabel, splitByDemand } from './demand';
 import { DraftOrderDialog, type OrderDraft } from './DraftOrderDialog';
 import { OrderDialog } from './OrderDialog';
+import { SuggestionFilterBar } from './SuggestionFilterBar';
+import { EMPTY_SUGGESTION_FILTERS, NO_SUPPLIER_FILTER, distinctSorted, suggestionMatches, type SuggestionFilters } from './suggestionFilters';
 
 const NO_SUPPLIER = '';
 
@@ -93,9 +96,14 @@ export function SuggestionsTab() {
   const toast = useToast();
   const suppliers: Named[] = catalogs.data?.suppliers.filter((s) => s.isActive) ?? [];
 
+  // Búsqueda y filtros (2026-12-02): solo esconden filas; lo marcado que queda oculto sigue marcado y entra al pedido.
+  const [filters, setFilters] = useState<SuggestionFilters>(EMPTY_SUGGESTION_FILTERS);
+  const filtering = activeFilterCount(Object.values(filters)) > 0;
+
   // Groups the person folded or unfolded; the "Sin proveedor" group starts folded (it is only information).
+  // Con filtros puestos todo empieza desplegado, para ver de una vez lo que coincide.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const isCollapsed = (supplierId: string) => collapsed[supplierId] ?? supplierId === NO_SUPPLIER;
+  const isCollapsed = (supplierId: string) => collapsed[supplierId] ?? (!filtering && supplierId === NO_SUPPLIER);
   const toggleGroup = (supplierId: string) => setCollapsed((c) => ({ ...c, [supplierId]: !isCollapsed(supplierId) }));
   // Products without a supplier rarely rotate: they are information, start unmarked and their group starts collapsed.
   const withoutSupplier = useMemo(
@@ -106,7 +114,15 @@ export function SuggestionsTab() {
   const isPicked = (item: Suggestion) => picked[item.productId] ?? (!withoutSupplier.has(item.productId) && item.recentDemand);
   // El subgrupo «Agotados de antes» empieza recogido, salvo que tenga algo que la persona marcó (p. ej. lo pasó a ese proveedor).
   const [openEarlier, setOpenEarlier] = useState<Record<string, boolean>>({});
-  const isEarlierOpen = (supplierId: string, earlier: Row[]) => openEarlier[supplierId] ?? earlier.some((r) => picked[r.item.productId] === true);
+  const isEarlierOpen = (supplierId: string, earlier: Row[]) =>
+    openEarlier[supplierId] ?? (filtering || earlier.some((r) => picked[r.item.productId] === true));
+  /** Al cambiar los filtros se olvida qué se recogió a mano: lo que coincide queda a la vista. */
+  function changeFilters(next: SuggestionFilters) {
+    setFilters(next);
+    setCollapsed({});
+    setOpenEarlier({});
+  }
+  const matches = (row: Row) => suggestionMatches(row.item, { supplierId: row.supplierId, picked: isPicked(row.item) }, filters);
   /** Marks (or unmarks) many lines at once: everything, one supplier's group, or only what is sold out. */
   const pickAll = (rows: Row[], value: boolean | ((item: Suggestion) => boolean)) =>
     setPicked((p) => {
@@ -143,6 +159,20 @@ export function SuggestionsTab() {
 
   // What can be ordered now (the "Sin proveedor" group is left out of "Marcar todo").
   const allRows = useMemo(() => groups.flatMap(([id, rows]) => (id === NO_SUPPLIER ? [] : rows)), [groups]);
+
+  // Cada grupo con las filas que se ven (todas sin filtros); los grupos sin coincidencias no se dibujan.
+  const shownGroups = groups
+    .map(([supplierId, rows]) => ({ supplierId, rows, shown: filtering ? rows.filter(matches) : rows }))
+    .filter((g) => g.shown.length > 0);
+  // «Marcar todo» y los demás botones de la barra actúan sobre lo que se ve.
+  const barRows = filtering ? shownGroups.flatMap((g) => (g.supplierId === NO_SUPPLIER ? [] : g.shown)) : allRows;
+  const everyRow = groups.flatMap(([, rows]) => rows);
+  const shownCount = shownGroups.reduce((sum, g) => sum + g.shown.length, 0);
+  const hiddenPicked = filtering ? everyRow.filter((r) => isPicked(r.item) && !matches(r)).length : 0;
+  const supplierOptions = groups.map(([id]) => ({
+    value: id || NO_SUPPLIER_FILTER,
+    label: id === NO_SUPPLIER ? 'Sin proveedor' : (catalogs.data?.suppliers.find((s) => s.id === id)?.name ?? 'Proveedor'),
+  }));
 
   /** Opens the review of the order. Nothing is saved until the person confirms it there. */
   function review(supplierId: string, supplierName: string, rows: Row[]) {
@@ -264,15 +294,33 @@ export function SuggestionsTab() {
       </div>
 
       {groups.length > 0 && (
-        <SelectionBar
-          total={allRows.length}
-          chosen={allRows.filter((r) => isPicked(r.item)).length}
-          onAll={() => pickAll(allRows, true)}
-          onNone={() => pickAll(allRows, false)}
-          onRecent={() => pickAll(allRows, (item) => item.recentDemand)}
-          onSoldOut={() => pickAll(allRows, (item) => item.stockStatus === 'SOLD_OUT')}
-          onCollapseAll={(value) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER ? true : value])))}
+        <SuggestionFilterBar
+          filters={filters}
+          onChange={changeFilters}
+          suppliers={supplierOptions}
+          categories={distinctSorted(everyRow.map((r) => r.item.category))}
+          brands={distinctSorted(everyRow.map((r) => r.item.brand))}
+          shown={shownCount}
+          total={everyRow.length}
+          hiddenPicked={hiddenPicked}
         />
+      )}
+
+      {/* Sin nada que se pueda pedir a la vista (p. ej. solo «sin proveedor»), la barra no tendría sobre qué actuar. */}
+      {barRows.length > 0 && (
+        <SelectionBar
+          total={barRows.length}
+          chosen={barRows.filter((r) => isPicked(r.item)).length}
+          onAll={() => pickAll(barRows, true)}
+          onNone={() => pickAll(barRows, false)}
+          onRecent={() => pickAll(barRows, (item) => item.recentDemand)}
+          onSoldOut={() => pickAll(barRows, (item) => item.stockStatus === 'SOLD_OUT')}
+          onCollapseAll={(value) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER && !filtering ? true : value])))}
+        />
+      )}
+
+      {groups.length > 0 && shownGroups.length === 0 && (
+        <p className="card px-6 py-10 text-center text-sm text-muted">Ningún producto coincide con la búsqueda y los filtros.</p>
       )}
 
       {groups.length === 0 && (
@@ -285,7 +333,7 @@ export function SuggestionsTab() {
         </div>
       )}
 
-      {groups.map(([supplierId, rows], index) => {
+      {shownGroups.map(({ supplierId, rows, shown }, index) => {
         const supplier = suppliers.find((s) => s.id === supplierId);
         const chosen = rows.filter((r) => isPicked(r.item));
         const units = chosen.reduce((s, r) => s + (validQuantity(r.item) ? parsedQuantity(r.item) : 0), 0);
@@ -293,7 +341,9 @@ export function SuggestionsTab() {
         const ready = supplierId !== NO_SUPPLIER && chosen.length > 0 && chosen.every((r) => validQuantity(r.item));
         const informative = supplierId === NO_SUPPLIER;
         const folded = isCollapsed(supplierId);
-        const { recent, earlier } = splitByDemand(rows);
+        // Las secciones muestran solo lo que pasa el filtro; el encabezado y el pedido cuentan TODO el grupo.
+        const { recent, earlier } = splitByDemand(shown);
+        const visibleChosen = shown.filter((r) => isPicked(r.item)).length;
         const earlierOpen = isEarlierOpen(supplierId, earlier);
         return (
           <section
@@ -353,10 +403,10 @@ export function SuggestionsTab() {
                     <tr>
                       <th scope="col" className="w-10 px-4 py-2">
                         <GroupCheckbox
-                          chosen={chosen.length}
-                          total={rows.length}
-                          label={`Marcar todos los de ${supplier?.name ?? 'sin proveedor'}`}
-                          onChange={(value) => pickAll(rows, value)}
+                          chosen={visibleChosen}
+                          total={shown.length}
+                          label={`Marcar todos los de ${supplier?.name ?? 'sin proveedor'}${filtering ? ' que se ven' : ''}`}
+                          onChange={(value) => pickAll(shown, value)}
                         />
                       </th>
                       <th scope="col" className="px-2 py-2">
