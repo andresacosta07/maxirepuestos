@@ -28,6 +28,8 @@ interface Props {
   onIncludeShortfall: (value: boolean) => void;
   /** null = no hay nada que se pueda pedir a la vista (p. ej. solo «sin proveedor»). */
   selection: SelectionActions | null;
+  /** true = todos los grupos que se ven están desplegados (el botón ofrece «Recoger todo»). */
+  allOpen: boolean;
   onFoldAll: (folded: boolean) => void;
   /** Cuántos productos se ven con los filtros y cuántos hay en total. */
   shown: number;
@@ -168,23 +170,15 @@ export function SuggestionFilterBar(props: Props) {
             <Pill label="Ninguno" hint="Desmarca todo" onClick={selection.onNone} tone="muted" />
           </div>
         )}
-        <div className="ml-auto flex overflow-hidden rounded-xl border border-line" role="group" aria-label="Grupos de proveedores">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-accent-soft"
-            onClick={() => props.onFoldAll(false)}
-          >
-            <ChevronIcon direction="down" size={16} /> Desplegar
-          </button>
-          <span className="w-px bg-line" aria-hidden="true" />
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-accent-soft"
-            onClick={() => props.onFoldAll(true)}
-          >
-            <ChevronIcon direction="up" size={16} /> Recoger
-          </button>
-        </div>
+        {/* Un solo botón: con todo desplegado ofrece recoger; si hay algo recogido, desplegar. */}
+        <button
+          type="button"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm font-medium text-text transition-colors hover:border-accent hover:bg-accent-soft"
+          onClick={() => props.onFoldAll(props.allOpen)}
+        >
+          <ChevronIcon direction={props.allOpen ? 'up' : 'down'} size={16} />
+          {props.allOpen ? 'Recoger todo' : 'Desplegar todo'}
+        </button>
       </div>
 
       <p className="border-t border-line px-4 py-2 text-xs text-muted" role="status">

@@ -265,6 +265,8 @@ export function SuggestionsTab() {
               }
             : null
         }
+        // «Sin proveedor» no cuenta (empieza y queda recogido) salvo con filtros, donde todo se despliega.
+        allOpen={shownGroups.filter((g) => filtering || g.supplierId !== NO_SUPPLIER).every((g) => !isCollapsed(g.supplierId))}
         onFoldAll={(folded) => setCollapsed(Object.fromEntries(groups.map(([id]) => [id, id === NO_SUPPLIER && !filtering ? true : folded])))}
         shown={shownCount}
         total={everyRow.length}
