@@ -32,15 +32,16 @@ interface Item {
   tour?: string;
 }
 
+// Orden del menú (2026-12-02, decisión del usuario): primero lo del día a día (vender, cerrar caja, pedir, pagar).
 const ITEMS: readonly Item[] = [
-  { route: 'inventario', label: 'Inventario', Icon: BoxIcon, roles: ['ADMIN'] },
-  { route: 'pedidos', label: 'Pedidos', Icon: TruckIcon, roles: ['ADMIN'], tour: 'nav-orders' },
-  { route: 'historial', label: 'Historial', Icon: HistoryIcon, roles: ['ADMIN'] },
   { route: 'ventas', label: 'Ventas', Icon: TagIcon, roles: ['ADMIN', 'VENDEDOR'] },
   { route: 'caja', label: 'Cierre de caja', Icon: CashIcon, roles: ['ADMIN'] },
+  { route: 'pedidos', label: 'Pedidos', Icon: TruckIcon, roles: ['ADMIN'], tour: 'nav-orders' },
   { route: 'pagos', label: 'Cuentas por pagar', Icon: ClipboardIcon, roles: ['ADMIN'] },
-  { route: 'tablero', label: 'Tablero', Icon: ChartIcon, roles: ['ADMIN'] },
   { route: 'libro', label: 'Libro fiscal', Icon: BookIcon, roles: ['ADMIN'] },
+  { route: 'historial', label: 'Historial', Icon: HistoryIcon, roles: ['ADMIN'] },
+  { route: 'inventario', label: 'Inventario', Icon: BoxIcon, roles: ['ADMIN'] },
+  { route: 'tablero', label: 'Tablero', Icon: ChartIcon, roles: ['ADMIN'] },
   { route: 'configuracion', label: 'Configuración', Icon: SettingsIcon, roles: ['ADMIN'] },
 ];
 
