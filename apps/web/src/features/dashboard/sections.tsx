@@ -66,7 +66,7 @@ export function ProductCell({ product }: { product: DashboardProduct }) {
   const name = productName(product);
   const detail = productDetail(product);
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 flex-1">
       <p className="truncate font-medium" title={name}>
         {name}
         {!product.isActive && <span className="badge ml-2 bg-surface-2 text-muted">Desactivado</span>}
@@ -110,22 +110,33 @@ export function StockSection({ data }: { data: Dashboard }) {
           cuenta como $ 0 (el valor real es mayor). Complétalo en Inventario.
         </p>
       )}
-      {inv.byCategory.length > 1 && (
-        <div className="card mt-4 p-5">
-          <h3 className="mb-4 font-semibold">Por categoría (a precio de venta)</h3>
-          <RankedBars
-            label="Valor de la mercancía por categoría"
-            rows={inv.byCategory.map((c) => ({
-              id: c.categoryId,
-              label: c.categoryName,
-              value: c.saleValue,
-              valueLabel: formatCop(c.saleValue),
-              detail: `${formatInt(c.units)} unid. · costo con IVA ${formatCop(c.costValue)} · bruto ${formatCop(c.grossValue)}`,
-            }))}
-          />
-        </div>
-      )}
       {inv.units === 0 && <Empty>No había mercancía en esa fecha{data.category ? ' en esta categoría' : ''}.</Empty>}
+    </section>
+  );
+}
+
+/**
+ * El valor de la mercancía por categoría. Va DEBAJO de las ventas (2026-12-02, decisión del usuario): primero cuánto hay y cuánto
+ * se vendió; después el detalle por categoría.
+ */
+export function StockByCategorySection({ data }: { data: Dashboard }) {
+  const inv = data.inventory;
+  if (inv.byCategory.length <= 1) return null;
+  return (
+    <section className="card p-5" aria-labelledby="dash-stock-cat-title">
+      <h3 id="dash-stock-cat-title" className="mb-4 font-semibold">
+        Por categoría (a precio de venta)
+      </h3>
+      <RankedBars
+        label="Valor de la mercancía por categoría"
+        rows={inv.byCategory.map((c) => ({
+          id: c.categoryId,
+          label: c.categoryName,
+          value: c.saleValue,
+          valueLabel: formatCop(c.saleValue),
+          detail: `${formatInt(c.units)} unid. · costo con IVA ${formatCop(c.costValue)} · bruto ${formatCop(c.grossValue)}`,
+        }))}
+      />
     </section>
   );
 }
@@ -403,7 +414,7 @@ export function IdleSection({ data }: { data: Dashboard }) {
       {idle.count === 0 ? (
         <Empty>Todo lo que tiene unidades se vendió al menos una vez en el período.</Empty>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[16rem_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="space-y-3">
             <div className="rounded-xl bg-warn-soft p-4">
               <p className="text-sm text-warn">Plata quieta (a costo con IVA)</p>
@@ -413,7 +424,7 @@ export function IdleSection({ data }: { data: Dashboard }) {
               {formatInt(idle.count)} {idle.count === 1 ? 'producto' : 'productos'} · {formatInt(idle.units)} unidades
             </p>
           </div>
-          <ul className="divide-y divide-line">
+          <ul className="min-w-0 divide-y divide-line">
             {idle.items.map((i) => (
               <li key={i.product.id} className="flex items-center justify-between gap-3 py-2">
                 <ProductCell product={i.product} />

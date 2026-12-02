@@ -4,7 +4,7 @@ import { Select, type Option } from '../../components/Select';
 import { useCatalogs } from '../../lib/queries';
 import { PRESETS, presetRange, rangeLabel, type PresetId } from './dashboardMath';
 import { useDashboard } from './dashboardQueries';
-import { BestSellersSection, IdleSection, RestockSection, SalesSection, StockSection } from './sections';
+import { BestSellersSection, IdleSection, RestockSection, SalesSection, StockByCategorySection, StockSection } from './sections';
 
 /**
  * TABLERO (solo administrador): los números que ayudan a decidir. Una sola fila de filtros arriba (período y categoría) gobierna
@@ -100,6 +100,7 @@ export function DashboardPage() {
           <StockSection data={data} />
           <SalesSection data={data} />
           <BestSellersSection data={data} />
+          <StockByCategorySection data={data} />
           <RestockSection data={data} coverDays={coverDays} onCoverDays={setCoverDays} />
           <IdleSection data={data} />
         </div>
