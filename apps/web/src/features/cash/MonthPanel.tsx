@@ -175,7 +175,7 @@ function MonthBody({ view, accounts, overviewToday }: { view: MonthView; account
           <dl>
             <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-ok">Lo que entra</p>
             <Row label="Ganancia de los repuestos vendidos" value={f.productsProfit} />
-            <Row label="Repuestos de segunda" value={f.usedParts} />
+            <Row label="Repuestos de segunda y comprados por fuera" value={f.usedParts} />
             <Row label="Mano de obra del taller (50 %)" value={f.laborShop} />
             <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-danger">Lo que sale</p>
             <Row label="Comisiones de Mercado Libre" value={f.commissions} minus />

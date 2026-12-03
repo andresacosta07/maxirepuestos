@@ -28,7 +28,16 @@ import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertFunds, balancesAtStartOf, marketplaceFeesOfDay, paymentsOfDay, readSettings, workOfDay } from './cash-ledger';
+import {
+  assertFunds,
+  balancesAtStartOf,
+  cancelledSalesOfDay,
+  marketplaceFeesOfDay,
+  paymentsOfDay,
+  pendingCancelledPayments,
+  readSettings,
+  workOfDay,
+} from './cash-ledger';
 import { assertEditableDay, closeBlock, closedMonthOf, today } from './cash-rules';
 
 @Injectable()
@@ -96,6 +105,8 @@ export class CashService {
     }
 
     const balances = await balancesAtStartOf(this.prisma, settings.openingDate, addDays(today(), 1));
+    // Una venta hecha y anulada el mismo día no deja rastro en las tarjetas: se descuenta lo que se devolverá al cerrar.
+    for (const [accountId, amount] of await pendingCancelledPayments(this.prisma)) balances.set(accountId, (balances.get(accountId) ?? 0) - amount);
     const discrepancy = await this.prisma.cashEntry.groupBy({ by: ['accountId'], where: { type: 'DISCREPANCY', voidedAt: null }, _sum: { amount: true } });
     const byAccount = new Map(discrepancy.map((d) => [d.accountId, d._sum.amount ?? 0]));
     const lastClosed = await this.prisma.cashDay.findFirst({ where: { status: 'CLOSED' }, orderBy: { day: 'desc' }, select: { day: true } });
@@ -232,6 +243,7 @@ export class CashService {
       })),
       sales: work.sales,
       marketplaceFees: await marketplaceFeesOfDay(this.prisma, day),
+      cancelledSales: await cancelledSalesOfDay(this.prisma, day),
       // Pendientes solo mientras el día está abierto: ya cerrado, están en los movimientos.
       mechanics: status === 'OPEN' ? work.mechanics : [],
       refunds: status === 'OPEN' ? work.refunds : [],
@@ -370,6 +382,8 @@ export class CashService {
         if (entry.voidedAt) throw new UnprocessableEntityException('Ese movimiento ya estaba anulado');
         if (entry.type === 'BILL_PAYMENT') throw new UnprocessableEntityException('Un pago de factura se anula desde Cuentas por pagar');
         if (entry.source === 'MONTH') throw new UnprocessableEntityException('Este pago lo hizo el cierre de mes: reabre el mes para corregirlo');
+        if (entry.source === 'SALE')
+          throw new UnprocessableEntityException('Este movimiento lo hizo una venta (compra de un repuesto por fuera): para deshacerlo, anula la venta');
         if (entry.source !== 'MANUAL') throw new UnprocessableEntityException('Este movimiento lo hizo el cierre del día: reabre el día para corregirlo');
         const openingDate = await assertEditableDay(tx, await readSettings(tx), entry.day);
         // Anular lo que ENTRÓ (la pata que recibió un traslado, un ajuste positivo) saca esa plata de la cuenta: también exige saldo.

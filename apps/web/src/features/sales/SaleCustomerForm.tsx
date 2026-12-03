@@ -7,6 +7,8 @@ interface Props {
   /** Labor needs all four; money still owed needs name and phone. */
   needsVehicle: boolean;
   needsContact: boolean;
+  /** El cliente no dejó datos: ningún campo es obligatorio. */
+  skipped: boolean;
   onChange: (customer: DraftCustomer) => void;
 }
 
@@ -46,14 +48,14 @@ function Field({ id, label, required, value, error, inputMode, placeholder, maxL
 }
 
 /** Customer and vehicle: no registry, they are saved inside the sale. Nothing is autocompleted (a customer may bring several vehicles). */
-export function SaleCustomerForm({ customer, errors, needsVehicle, needsContact, onChange }: Props) {
+export function SaleCustomerForm({ customer, errors, needsVehicle, needsContact, skipped, onChange }: Props) {
   const set = (patch: Partial<DraftCustomer>) => onChange({ ...customer, ...patch });
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field
         id="sale-name"
         label="Nombre del cliente"
-        required={needsContact}
+        required={needsContact && !skipped}
         value={customer.customerName}
         error={errors.customerName}
         placeholder="Ej. JUAN PÉREZ"
@@ -63,7 +65,7 @@ export function SaleCustomerForm({ customer, errors, needsVehicle, needsContact,
       <Field
         id="sale-phone"
         label="Teléfono"
-        required={needsContact}
+        required={needsContact && !skipped}
         value={customer.customerPhone}
         error={errors.customerPhone}
         inputMode="tel"
@@ -74,7 +76,7 @@ export function SaleCustomerForm({ customer, errors, needsVehicle, needsContact,
       <Field
         id="sale-plate"
         label="Placa del vehículo"
-        required={needsVehicle}
+        required={needsVehicle && !skipped}
         value={customer.vehiclePlate}
         error={errors.vehiclePlate}
         placeholder="Ej. ABC123"
@@ -84,7 +86,7 @@ export function SaleCustomerForm({ customer, errors, needsVehicle, needsContact,
       <Field
         id="sale-model"
         label="Modelo del vehículo"
-        required={needsVehicle}
+        required={needsVehicle && !skipped}
         value={customer.vehicleModel}
         error={errors.vehicleModel}
         placeholder="Ej. CHEVROLET SPARK GT 2015"

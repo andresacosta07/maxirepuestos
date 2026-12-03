@@ -412,21 +412,23 @@ model Sale {
 
 /// Append-only (DB triggers). A correction is a void by an administrator, never an edit.
 model SaleLine {
-  id            String  @id @default(cuid())
-  saleId        String
-  type          String // PRODUCT | USED_PART | LABOR
-  productId     String? // only PRODUCT lines
-  description   String
-  quantity      Int
-  unitPrice     Int
-  lineTotal     Int
-  /// PRODUCT: the cost (VAT included) and list price when it was sold. Only administrators ever read them.
-  unitCost      Int?
-  listPrice     Int?
+  id                String  @id @default(cuid())
+  saleId            String
+  type              String // PRODUCT | USED_PART | LABOR | OUTSIDE_PART
+  productId         String? // only PRODUCT lines
+  description       String
+  quantity          Int
+  unitPrice         Int
+  lineTotal         Int
+  /// PRODUCT: the cost (VAT included) and list price when it was sold. OUTSIDE_PART: what the purchase cost (per unit). Only administrators ever read them.
+  unitCost          Int?
+  listPrice         Int?
+  /// OUTSIDE_PART: the account the purchase money came from (no relation, so the table is not rebuilt and keeps its triggers).
+  purchaseAccountId String?
   /// LABOR: the mechanic's half of this line.
-  mechanicShare Int     @default(0)
+  mechanicShare     Int     @default(0)
   /// PRODUCT: the product went to the libro fiscal WHEN it was sold (a later change of the product does not rewrite past months).
-  fiscalBook    Boolean @default(false)
+  fiscalBook        Boolean @default(false)
 
   sale    Sale     @relation(fields: [saleId], references: [id])
   product Product? @relation(fields: [productId], references: [id])

@@ -179,6 +179,23 @@ export interface SaleDetailPayment {
   user: string;
 }
 
+/**
+ * Plata que una venta con repuestos comprados por fuera movió de las cuentas: la compra y su devolución al proveedor (si se anuló
+ * la venta). Es solo para el equipo: NUNCA va en el comprobante del cliente.
+ */
+export interface SaleCashMovement {
+  id: string;
+  kind: 'PURCHASE' | 'RETURN';
+  /** La cuenta de la compra. */
+  account: string;
+  /** Siempre positivo. */
+  amount: number;
+  note: string | null;
+  day: string;
+  createdAt: string;
+  voided: boolean;
+}
+
 /** Una venta completa (al registrarla, en su detalle, al abonar o anular). */
 export interface SaleDetail extends SaleSummary {
   number: number;
@@ -190,6 +207,8 @@ export interface SaleDetail extends SaleSummary {
   voidReason: string | null;
   lines: SaleDetailLine[];
   payments: SaleDetailPayment[];
+  /** Movimientos de caja que hizo la venta (vacío si no tuvo repuestos comprados por fuera). */
+  cashMovements: SaleCashMovement[];
 }
 
 /** La utilidad real de una venta (solo ADMIN: usa el costo guardado en cada línea). */

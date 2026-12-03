@@ -79,8 +79,23 @@ export interface DayView {
   sales: { count: number; total: number; labor: number; mechanic: number; creditCount: number; creditPending: number };
   /** Lo que Mercado Libre se quedó en comisiones de los pagos del día (a las cuentas entró el neto). */
   marketplaceFees: number;
+  /**
+   * Ventas hechas y anuladas el MISMO día, con lo que movieron por cuenta. Solo para mostrar: la pantalla resta lo que se cancela
+   * entre sí (pago ↔ devolución al cliente, compra ↔ devolución de la compra) para que se vean como si nunca hubieran pasado.
+   */
+  cancelledSales: Array<{
+    saleId: string;
+    paid: Array<{ accountId: string; amount: number }>;
+    purchases: Array<{ accountId: string; amount: number }>;
+    returns: Array<{ accountId: string; amount: number }>;
+    refunds: Array<{ accountId: string; amount: number }>;
+  }>;
   mechanics: Array<{ mechanicId: string; name: string; amount: number; salesCount: number }>;
-  refunds: Array<{ saleId: string; code: string; customerName: string | null; amount: number }>;
+  /**
+   * Ventas anuladas por devolver. `paidAccountId` = la cuenta donde más plata entró de esa venta: la devolución sale de ahí por
+   * defecto (la persona puede elegir otra). null si no se pudo saber.
+   */
+  refunds: Array<{ saleId: string; code: string; customerName: string | null; amount: number; paidAccountId: string | null }>;
   receivable: { count: number; balance: number };
   closed: { closedAt: string | null; closedBy: string | null; totalAsset: number; discrepancy: number } | null;
 }

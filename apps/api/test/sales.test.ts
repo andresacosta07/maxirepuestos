@@ -226,6 +226,19 @@ describe('ventas', () => {
       const admin = await app.request<{ allowed: boolean }>('POST', '/sales/price-check', { productId: product.id, unitPrice: 100000 });
       assert.equal(admin.body.allowed, true);
     });
+
+    it('el desglose del costo (bruto, descuento, neto, IVA) solo le llega al administrador, nunca al vendedor', async () => {
+      const product = await part(2);
+      const asAdmin = await app.request<{ costBreakdown?: { gross: number; net: number; withIva: number } }>('POST', '/sales/price-check', {
+        productId: product.id,
+        unitPrice: 150000,
+      });
+      assert.equal(asAdmin.body.costBreakdown?.withIva, 119000);
+      assert.ok((asAdmin.body.costBreakdown?.gross ?? 0) > 0);
+      const asSeller = await app.vendedor.request<Record<string, unknown>>('POST', '/sales/price-check', { productId: product.id, unitPrice: 150000 });
+      assert.equal('costBreakdown' in asSeller.body, false);
+      assert.doesNotMatch(JSON.stringify(asSeller.body), /costBreakdown|gross|discount|net/);
+    });
   });
 
   describe('mano de obra y repuestos de segunda', () => {

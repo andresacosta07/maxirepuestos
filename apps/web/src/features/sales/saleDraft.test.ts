@@ -7,6 +7,7 @@ import {
   draftErrors,
   draftTotals,
   inSale,
+  outsideBelowCost,
   sellableFirst,
   payAllWith,
   realProfit,
@@ -109,6 +110,25 @@ describe('validación igual a la de la API', () => {
     expect(draftErrors({ ...draft, customer })).toEqual({});
   });
 
+  it('la mano de obra nace con la descripción «MANO DE OBRA» (se puede cambiar); los demás tipos, vacía', () => {
+    expect(addManual([], 'LABOR')[0]?.description).toBe('MANO DE OBRA');
+    expect(addManual([], 'USED_PART')[0]?.description).toBe('');
+    expect(addManual([], 'OUTSIDE_PART')[0]?.description).toBe('');
+  });
+
+  it('«el cliente no dejó datos» deja vender con mano de obra sin nombre, teléfono, placa ni modelo, pero no con saldo por pagar', () => {
+    const labor = addManual([], 'LABOR');
+    const withLabor: Draft = {
+      ...EMPTY_DRAFT,
+      lines: updateLine(labor, labor[0]!.key, { unitPrice: 80_000 }),
+      payments: addPayment([], 'cash', 80_000),
+      noCustomerData: true,
+    };
+    expect(draftErrors(withLabor)).toEqual({});
+    expect(toSaleInput(withLabor).noCustomerData).toBe(true);
+    expect(draftErrors({ ...withLabor, payments: addPayment([], 'cash', 30_000) }).noCustomerData).toBeDefined();
+  });
+
   it('los pagos no pueden pasar del total', () => {
     expect(draftErrors({ ...base(), payments: addPayment([], 'cash', 200_000) }).payments).toMatch(/superan/);
   });
@@ -154,5 +174,60 @@ describe('Mercado Libre', () => {
     expect(realProfit(draft, new Map([[key, undefined]]))).toBeNull(); // todavía calculando
     const withLabor = { ...draft, lines: updateLine(addManual(draft.lines, 'LABOR'), addManual(draft.lines, 'LABOR')[1]!.key, {}) };
     expect(realProfit({ ...withLabor, commission: 0 }, new Map([[key, 81_000]]))).toBe(81_000);
+  });
+});
+
+describe('repuestos comprados por fuera', () => {
+  /** El caso del dueño: brazo axial 30.000→35.000 y empaques 94.000→94.000, comprados con el efectivo. */
+  const outsideDraft = (payAccount: string): Draft => {
+    let lines = addManual([], 'OUTSIDE_PART', 'cash');
+    lines = addManual(lines, 'OUTSIDE_PART', 'cash');
+    lines = updateLine(lines, lines[0]!.key, { description: 'BRAZO AXIAL', unitCost: 30_000, unitPrice: 35_000 });
+    lines = updateLine(lines, lines[1]!.key, { description: 'EMPAQUES', unitCost: 94_000, unitPrice: 94_000 });
+    return { ...EMPTY_DRAFT, lines, payments: addPayment([], payAccount, 129_000), customer };
+  };
+
+  it('la línea nueva arranca con la cuenta del efectivo y sin costo; la venta cuenta lo que se vende', () => {
+    const [line] = addManual([], 'OUTSIDE_PART', 'cash');
+    expect(line).toMatchObject({ type: 'OUTSIDE_PART', unitCost: 0, purchaseAccountId: 'cash', quantity: 1, unitPrice: 0 });
+    expect(draftTotals(outsideDraft('juan')).total).toBe(129_000);
+  });
+
+  it('manda a la API el costo y la cuenta de la compra, y es válida cuando todo está escrito', () => {
+    const draft = outsideDraft('juan');
+    expect(toSaleInput(draft)).toMatchObject({
+      lines: [
+        { type: 'OUTSIDE_PART', description: 'BRAZO AXIAL', quantity: 1, unitCost: 30_000, unitPrice: 35_000, purchaseAccountId: 'cash' },
+        { type: 'OUTSIDE_PART', description: 'EMPAQUES', unitCost: 94_000, unitPrice: 94_000, purchaseAccountId: 'cash' },
+      ],
+    });
+    expect(draftErrors(draft)).toEqual({});
+  });
+
+  it('falta el costo, el precio o la cuenta de la compra: lo dice por línea', () => {
+    const draft = outsideDraft('juan');
+    const noCost = { ...draft, lines: updateLine(draft.lines, draft.lines[0]!.key, { unitCost: 0 }) };
+    expect(draftErrors(noCost)['line-0']).toBe('Escribe lo que costó la compra');
+    const noAccount = { ...draft, lines: updateLine(draft.lines, draft.lines[0]!.key, { purchaseAccountId: '' }) };
+    expect(draftErrors(noAccount)['line-0']).toBe('Elige de qué cuenta salió la plata de la compra');
+  });
+
+  it('pagar en otra cuenta no inventa traslados: la venta no manda nada de «reponer» y la API acepta el cuerpo', () => {
+    const body = toSaleInput(outsideDraft('juan'));
+    expect(body).not.toHaveProperty('restock');
+    expect(draftErrors(outsideDraft('juan'))).toEqual({});
+  });
+
+  it('un vendedor no puede dejar el precio por debajo de la compra; sin ganancia (igual) sí', () => {
+    const draft = outsideDraft('juan');
+    expect(outsideBelowCost(draft.lines)).toBe(false);
+    expect(outsideBelowCost(updateLine(draft.lines, draft.lines[0]!.key, { unitPrice: 29_000 }))).toBe(true);
+    expect(outsideBelowCost(updateLine(draft.lines, draft.lines[0]!.key, { unitPrice: 30_000 }))).toBe(false);
+  });
+
+  it('la utilidad estimada suma venta − compra de los repuestos por fuera', () => {
+    expect(realProfit({ ...outsideDraft('juan'), channel: 'MERCADO_LIBRE', commission: 1_000, payments: payAllWith([], 'ml', 129_000) }, new Map())).toBe(
+      4_000,
+    );
   });
 });

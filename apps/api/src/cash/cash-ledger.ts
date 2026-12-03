@@ -70,11 +70,85 @@ export async function marketplaceFeesOfDay(db: Db, day: string): Promise<number>
   return total._sum.fee ?? 0;
 }
 
+/** Una cantidad de plata por cuenta, para listas pequeñas en la respuesta. */
+type PerAccount = Array<{ accountId: string; amount: number }>;
+
+const listOf = (map: Map<string, number>): PerAccount => [...map].filter(([, amount]) => amount !== 0).map(([accountId, amount]) => ({ accountId, amount }));
+
+export interface CancelledSale {
+  saleId: string;
+  /** Lo que entró a cada cuenta (neto de comisión) por los pagos de la venta. */
+  paid: PerAccount;
+  /** Lo que salió de cada cuenta por repuestos comprados por fuera de esa venta. */
+  purchases: PerAccount;
+  /** Lo que volvió a cada cuenta cuando el proveedor devolvió esas compras. */
+  returns: PerAccount;
+  /** Las devoluciones al cliente ya hechas (día cerrado); con el día abierto aún no existen. */
+  refunds: PerAccount;
+}
+
+/**
+ * Ventas que se HICIERON y se ANULARON el mismo `day` (decisión del usuario 2026-12-03: deben verse como si nunca hubieran pasado).
+ * Solo sirve para MOSTRAR: los libros siguen completos (pago, compra, devolución) y la pantalla resta lo que se cancela entre sí.
+ */
+export async function cancelledSalesOfDay(db: Db, day: string): Promise<CancelledSale[]> {
+  const range = { gte: startOfDay(day), lte: endOfDay(day) };
+  const sales = await db.sale.findMany({
+    where: { status: 'VOID', createdAt: range, voidedAt: range },
+    select: {
+      id: true,
+      payments: { select: { accountId: true, amount: true, fee: true } },
+      cashEntries: {
+        where: { voidedAt: null, type: { in: ['PART_PURCHASE', 'PART_RETURN', 'REFUND'] } },
+        select: { type: true, accountId: true, amount: true },
+      },
+    },
+    orderBy: { number: 'asc' },
+  });
+  return sales.map((sale) => {
+    const paid = new Map<string, number>();
+    for (const p of sale.payments) add(paid, p.accountId, p.amount - p.fee);
+    const of = (type: string): Map<string, number> => {
+      const total = new Map<string, number>();
+      for (const e of sale.cashEntries.filter((x) => x.type === type)) add(total, e.accountId, Math.abs(e.amount));
+      return total;
+    };
+    return { saleId: sale.id, paid: listOf(paid), purchases: listOf(of('PART_PURCHASE')), returns: listOf(of('PART_RETURN')), refunds: listOf(of('REFUND')) };
+  });
+}
+
+/** La cuenta donde más plata entró (neto) de una venta; en empate, la primera. null si no hay pagos. */
+function mainPaymentAccount(payments: ReadonlyArray<{ accountId: string; amount: number; fee: number }>): string | null {
+  const byAccount = new Map<string, number>();
+  for (const p of payments) add(byAccount, p.accountId, p.amount - p.fee);
+  let best: string | null = null;
+  for (const [accountId, amount] of byAccount) if (best === null || amount > (byAccount.get(best) ?? 0)) best = accountId;
+  return best;
+}
+
+/**
+ * Lo que entró a cada cuenta por ventas hechas y anuladas el MISMO día y cuya devolución al cliente aún no se hace (se hace al cerrar
+ * el día). Las tarjetas de saldo lo descuentan para mostrar el valor original, como si esa venta nunca hubiera pasado (decisión del
+ * usuario 2026-12-03). Es solo presentación: los libros siguen completos.
+ */
+export async function pendingCancelledPayments(db: Db): Promise<Map<string, number>> {
+  const sales = await db.sale.findMany({
+    where: { status: 'VOID', paidTotal: { gt: 0 }, voidedAt: { not: null }, cashEntries: { none: { type: 'REFUND', voidedAt: null } } },
+    select: { createdAt: true, voidedAt: true, payments: { select: { accountId: true, amount: true, fee: true } } },
+  });
+  const pending = new Map<string, number>();
+  for (const sale of sales) {
+    if (!sale.voidedAt || bogotaDay(sale.createdAt) !== bogotaDay(sale.voidedAt)) continue;
+    for (const p of sale.payments) add(pending, p.accountId, p.amount - p.fee);
+  }
+  return pending;
+}
+
 export interface DayWork {
   /** What the mechanics are paid for the day (the half of the labor of the day's sales that are not voided). */
   mechanics: Array<{ mechanicId: string; name: string; amount: number; salesCount: number }>;
-  /** Voided sales of the day that were already paid: the money goes back to the customer. */
-  refunds: Array<{ saleId: string; code: string; customerName: string | null; amount: number }>;
+  /** Voided sales of the day that were already paid: the money goes back to the customer (by default from the account they paid with). */
+  refunds: Array<{ saleId: string; code: string; customerName: string | null; amount: number; paidAccountId: string | null }>;
   sales: { count: number; total: number; labor: number; mechanic: number; creditCount: number; creditPending: number };
 }
 
@@ -100,7 +174,7 @@ export async function workOfDay(db: Db, day: string): Promise<DayWork> {
       voidedAt: { gte: startOfDay(day), lte: endOfDay(day) },
       cashEntries: { none: { type: 'REFUND', voidedAt: null } },
     },
-    select: { id: true, number: true, customerName: true, payments: { select: { amount: true, fee: true } } },
+    select: { id: true, number: true, customerName: true, payments: { select: { accountId: true, amount: true, fee: true } } },
     orderBy: { number: 'asc' },
   });
   return {
@@ -111,6 +185,7 @@ export async function workOfDay(db: Db, day: string): Promise<DayWork> {
       code: formatSaleCode(sale.number),
       customerName: sale.customerName,
       amount: sale.payments.reduce((sum, p) => sum + p.amount - p.fee, 0),
+      paidAccountId: mainPaymentAccount(sale.payments),
     })),
     sales: {
       count: sales.length,

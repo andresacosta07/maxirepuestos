@@ -40,6 +40,7 @@ function entryRow(e: DayEntry): Row {
         <span className="text-muted"> · {dash(e.note)}</span>
         {e.source === 'CLOSE' && <span className="ml-2 text-xs text-muted">(hecho al cerrar)</span>}
         {e.source === 'MONTH' && <span className="ml-2 text-xs text-muted">(pago del cierre de mes)</span>}
+        {e.source === 'SALE' && <span className="ml-2 text-xs text-muted">(de una venta: se deshace anulando la venta)</span>}
         {e.type === 'BILL_PAYMENT' && <span className="ml-2 text-xs text-muted">(se anula en Cuentas por pagar)</span>}
       </>
     ),

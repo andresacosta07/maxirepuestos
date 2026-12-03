@@ -15,6 +15,9 @@ export interface DraftLine {
   unitPrice: number;
   listPrice?: number;
   stock?: number;
+  /** Repuesto comprado por fuera: lo que costó cada unidad y la cuenta de donde salió la plata de la compra. */
+  unitCost?: number;
+  purchaseAccountId?: string;
 }
 
 export interface DraftPayment {
@@ -40,10 +43,15 @@ export interface Draft {
   lines: DraftLine[];
   payments: DraftPayment[];
   customer: DraftCustomer;
+  /** El cliente se fue sin dejar datos: se puede vender sin nombre, teléfono, placa ni modelo (si no queda saldo). */
+  noCustomerData: boolean;
 }
 
 export const EMPTY_CUSTOMER: DraftCustomer = { customerName: '', customerPhone: '', vehiclePlate: '', vehicleModel: '', notes: '' };
-export const EMPTY_DRAFT: Draft = { mechanicId: '', channel: 'SHOP', commission: 0, lines: [], payments: [], customer: EMPTY_CUSTOMER };
+export const EMPTY_DRAFT: Draft = { mechanicId: '', channel: 'SHOP', commission: 0, lines: [], payments: [], customer: EMPTY_CUSTOMER, noCustomerData: false };
+
+/** Lo que dice por defecto una línea de mano de obra (la persona lo puede cambiar). */
+export const LABOR_DEFAULT_DESCRIPTION = 'MANO DE OBRA';
 
 let counter = 0;
 const nextKey = (): string => `k${(counter += 1)}`;
@@ -93,12 +101,19 @@ export const sellableFirst = <T extends { inStock: boolean }>(items: readonly T[
   ...items.filter((i) => !i.inStock),
 ];
 
-/** Una línea vacía de repuesto de segunda o de mano de obra para que la persona la llene. */
-export function addManual(lines: readonly DraftLine[], type: Exclude<SaleLineType, 'PRODUCT'>): DraftLine[] {
-  return [...lines, { key: nextKey(), type, label: '', description: '', quantity: 1, unitPrice: 0 }];
+/**
+ * Una línea vacía de repuesto de segunda, de mano de obra o de repuesto comprado por fuera para que la persona la llene.
+ * `purchaseAccountId`: la cuenta con la que arranca un repuesto por fuera (el efectivo; la persona la puede cambiar).
+ */
+export function addManual(lines: readonly DraftLine[], type: Exclude<SaleLineType, 'PRODUCT'>, purchaseAccountId = ''): DraftLine[] {
+  const outside = type === 'OUTSIDE_PART' ? { unitCost: 0, purchaseAccountId } : {};
+  const description = type === 'LABOR' ? LABOR_DEFAULT_DESCRIPTION : '';
+  return [...lines, { key: nextKey(), type, label: '', description, quantity: 1, unitPrice: 0, ...outside }];
 }
 
-export function updateLine(lines: readonly DraftLine[], key: string, patch: Partial<Pick<DraftLine, 'description' | 'quantity' | 'unitPrice'>>): DraftLine[] {
+export type LinePatch = Partial<Pick<DraftLine, 'description' | 'quantity' | 'unitPrice' | 'unitCost' | 'purchaseAccountId'>>;
+
+export function updateLine(lines: readonly DraftLine[], key: string, patch: LinePatch): DraftLine[] {
   return lines.map((l) => (l.key === key ? { ...l, ...patch } : l));
 }
 
@@ -135,7 +150,16 @@ export function toSaleInput(draft: Draft): Record<string, unknown> {
         ? { type: l.type, productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice }
         : l.type === 'USED_PART'
           ? { type: l.type, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice }
-          : { type: l.type, description: l.description, unitPrice: l.unitPrice },
+          : l.type === 'OUTSIDE_PART'
+            ? {
+                type: l.type,
+                description: l.description,
+                quantity: l.quantity,
+                unitCost: l.unitCost ?? 0,
+                unitPrice: l.unitPrice,
+                purchaseAccountId: l.purchaseAccountId ?? '',
+              }
+            : { type: l.type, description: l.description, unitPrice: l.unitPrice },
     ),
     mechanicId: draft.mechanicId,
     channel: draft.channel,
@@ -145,8 +169,13 @@ export function toSaleInput(draft: Draft): Record<string, unknown> {
         ? draft.payments.slice(0, 1).map((p) => ({ accountId: p.accountId, amount: saleTotals(draft.lines).total }))
         : draft.payments.map((p) => ({ accountId: p.accountId, amount: p.amount })),
     ...draft.customer,
+    noCustomerData: draft.noCustomerData,
   };
 }
+
+/** Un vendedor no puede vender un repuesto por fuera por debajo de lo que costó (la API también lo exige; el administrador sí puede). */
+export const outsideBelowCost = (lines: readonly DraftLine[]): boolean =>
+  lines.some((l) => l.type === 'OUTSIDE_PART' && l.unitCost !== undefined && l.unitCost > 0 && l.unitPrice > 0 && l.unitPrice < l.unitCost);
 
 /** Mensajes por campo («customerName», «payments», «lines»…) con las mismas reglas de la API. Vacío = lista para guardar. */
 export function draftErrors(draft: Draft): Record<string, string> {
@@ -176,10 +205,12 @@ export function realProfit(draft: Draft, partProfitByLine: Map<string, number | 
   }
   const totals = saleTotals(draft.lines);
   const usedParts = draft.lines.filter((l) => l.type === 'USED_PART').reduce((sum, l) => sum + lineTotal(l), 0);
+  const outsideParts = draft.lines.filter((l) => l.type === 'OUTSIDE_PART').reduce((sum, l) => sum + (l.unitPrice - (l.unitCost ?? 0)) * l.quantity, 0);
   // La misma fórmula que la utilidad real de la venta y el cierre de mes (packages/shared, saleProfit).
   return saleProfit({
     productsProfit: parts,
     usedParts,
+    outsideParts,
     laborShop: totals.shopLaborTotal,
     commission: draft.channel === 'MERCADO_LIBRE' ? draft.commission : 0,
   }).real;

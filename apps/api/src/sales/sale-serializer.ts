@@ -4,6 +4,7 @@ import {
   paidByAccount,
   productDetail,
   productName,
+  type SaleCashMovement,
   type SaleChannel,
   type SaleDetail,
   type SaleLineType,
@@ -127,7 +128,38 @@ function serializeLine({ product, ...line }: SaleLineRow): SaleDetail['lines'][n
   return { ...line, ...named, type: line.type as SaleLineType };
 }
 
-export function serializeSale(row: SaleRow): SaleDetail {
+/** Los movimientos de caja que una venta hace con repuestos comprados por fuera (la compra y, al anular, su devolución). */
+export const SALE_CASH_SELECT = {
+  id: true,
+  type: true,
+  amount: true,
+  note: true,
+  day: true,
+  createdAt: true,
+  voidedAt: true,
+  account: { select: { name: true } },
+} satisfies Prisma.CashEntrySelect;
+
+type CashRow = Prisma.CashEntryGetPayload<{ select: typeof SALE_CASH_SELECT }>;
+
+/** El valor siempre va positivo; `kind` dice si salió (compra) o volvió (devolución). */
+export function serializeCashMovements(rows: readonly CashRow[]): SaleCashMovement[] {
+  return rows
+    .filter((row) => row.type === 'PART_PURCHASE' || row.type === 'PART_RETURN')
+    .map((row) => ({
+      id: row.id,
+      kind: row.type === 'PART_PURCHASE' ? ('PURCHASE' as const) : ('RETURN' as const),
+      account: row.account.name,
+      amount: Math.abs(row.amount),
+      note: row.note,
+      day: row.day,
+      createdAt: row.createdAt.toISOString(),
+      voided: row.voidedAt !== null,
+    }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function serializeSale(row: SaleRow, cashMovements: readonly SaleCashMovement[] = []): SaleDetail {
   return {
     id: row.id,
     number: row.number,
@@ -155,5 +187,6 @@ export function serializeSale(row: SaleRow): SaleDetail {
     voidReason: row.voidReason,
     lines: row.lines.map(serializeLine),
     payments: row.payments.map((p) => ({ id: p.id, amount: p.amount, createdAt: p.createdAt.toISOString(), account: p.account, user: p.user.name })),
+    cashMovements: [...cashMovements],
   };
 }

@@ -3,6 +3,7 @@ import { formatCop } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { PlusIcon } from '../../components/Icons';
 import { MoneyInput } from '../../components/MoneyInput';
+import { useUser } from '../../lib/auth';
 import { useDebounced } from '../inventory/useDebounced';
 import { SaleCustomerForm } from './SaleCustomerForm';
 import { SaleLines } from './SaleLines';
@@ -14,6 +15,7 @@ import {
   addPayment,
   draftErrors,
   draftTotals,
+  outsideBelowCost,
   payAllWith,
   realProfit,
   removeLine,
@@ -61,19 +63,27 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
   const [confirmingClear, setConfirmingClear] = useState(false);
 
   const isMarketplace = draft.channel === 'MERCADO_LIBRE';
-  // In Mercado Libre the profit of every part is needed (not only the ones whose price was changed) to show the real profit.
-  const checks = usePriceChecks(useDebounced(draft.lines), isMarketplace);
+  const isAdmin = useUser().role === 'ADMIN';
+  // En Mercado Libre se necesita la utilidad de cada repuesto (no solo de los que cambiaron de precio) para la utilidad real, y el
+  // administrador ve el desglose del costo de todos.
+  const checks = usePriceChecks(useDebounced(draft.lines), isMarketplace || isAdmin);
   const totals = draftTotals(draft);
   const real = isMarketplace ? realProfit(draft, new Map(draft.lines.map((l) => [l.key, checks.get(l.key)?.profitAmount]))) : null;
   const errors = useMemo(() => draftErrors(draft), [draft]);
   const hasLabor = draft.lines.some((l) => l.type === 'LABOR');
   const mechanics = options.data?.mechanics ?? [];
   const noMechanic = hasLabor && options.data !== undefined && mechanics.length === 0;
-  const belowCost = [...checks.values()].some((c) => c && !c.allowed);
+  // El vendedor no puede vender por debajo del costo (repuestos del inventario ni los comprados por fuera); el administrador sí.
+  const belowCost = [...checks.values()].some((c) => c && !c.allowed) || (!isAdmin && outsideBelowCost(draft.lines));
   const missing = [...new Set(Object.values(errors))];
   // Con la caja de hoy cerrada la venta se puede seguir armando, pero no registrar (la API también lo rechaza).
   const registerClosed = useSalesRegister().data?.closed ?? false;
   const canSave = missing.length === 0 && !noMechanic && !belowCost && !registerClosed && !create.isPending;
+
+  // Repuestos comprados por fuera: la cuenta de efectivo es la que se ofrece por defecto para la compra.
+  const accounts = options.data?.accounts ?? [];
+  const hasOutsideParts = draft.lines.some((l) => l.type === 'OUTSIDE_PART');
+  const cashAccountId = accounts.find((a) => a.kind === 'CASH')?.id ?? '';
 
   const patch = (update: Partial<Draft>) => setDraft((d) => ({ ...d, ...update }));
 
@@ -136,6 +146,7 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
             lines={draft.lines}
             checks={checks}
             errors={errors}
+            accounts={accounts}
             onChange={(key, change) => patch({ lines: updateLine(draft.lines, key, change) })}
             onRemove={(key) => patch({ lines: removeLine(draft.lines, key) })}
           />
@@ -145,6 +156,14 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
             </button>
             <button type="button" className="btn btn-secondary !min-h-9 text-sm" onClick={() => patch({ lines: addManual(draft.lines, 'USED_PART') })}>
               <PlusIcon size={16} /> Repuesto de segunda
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary !min-h-9 text-sm"
+              onClick={() => patch({ lines: addManual(draft.lines, 'OUTSIDE_PART', cashAccountId) })}
+              title="Un repuesto que se compró por fuera para revenderlo: pide lo que costó y de qué cuenta salió la plata"
+            >
+              <PlusIcon size={16} /> Repuesto comprado por fuera
             </button>
           </div>
           {hasLabor && mechanics.length > 1 && (
@@ -231,11 +250,25 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
             Obligatorios con mano de obra (nombre, teléfono, placa y modelo) y cuando queda saldo por pagar (nombre y teléfono). No se guardan fichas de
             clientes: quedan en esta venta para poder buscarla después.
           </p>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={draft.noCustomerData && totals.balance <= 0}
+              disabled={totals.balance > 0}
+              onChange={(e) => patch({ noCustomerData: e.target.checked })}
+            />
+            <span>
+              <strong>El cliente no dejó datos</strong> — vender sin nombre, teléfono, placa ni modelo
+              {totals.balance > 0 && <span className="block text-xs text-muted">Con saldo por pagar (crédito) el nombre y el teléfono son obligatorios.</span>}
+            </span>
+          </label>
           <SaleCustomerForm
             customer={draft.customer}
             errors={errors}
             needsVehicle={hasLabor}
             needsContact={hasLabor || totals.balance > 0}
+            skipped={draft.noCustomerData && totals.balance <= 0}
             onChange={(customer) => patch({ customer })}
           />
         </Section>
@@ -268,6 +301,12 @@ export function SaleDialog({ draft, setDraft, onAddProduct, onClose, onSaved }: 
               onAmount={(key, amount) => patch({ payments: updatePayment(draft.payments, key, amount) })}
               onRemove={(key) => patch({ payments: removePayment(draft.payments, key) })}
             />
+          )}
+          {hasOutsideParts && (
+            <p className="rounded-xl border border-line p-3 text-xs text-muted">
+              La plata de la compra por fuera baja la cuenta de donde salió y lo que pague el cliente sube la cuenta donde lo pague. Queda registrado en esta
+              venta y en los movimientos del día del cierre de caja, con el consecutivo de la venta. No sale en el comprobante del cliente.
+            </p>
           )}
         </Section>
 

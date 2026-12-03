@@ -15,6 +15,8 @@ export const CASH_ENTRY_TYPES = [
   'SELLER_PAY',
   'MECHANIC_BONUS',
   'OWNER_WITHDRAWAL',
+  'PART_PURCHASE',
+  'PART_RETURN',
 ] as const;
 export type CashEntryType = (typeof CASH_ENTRY_TYPES)[number];
 
@@ -31,10 +33,15 @@ export const CASH_ENTRY_LABELS: Record<CashEntryType, string> = {
   SELLER_PAY: 'Pago al vendedor',
   MECHANIC_BONUS: 'Bonificación al mecánico',
   OWNER_WITHDRAWAL: 'Pago a los dueños',
+  PART_PURCHASE: 'Compra por fuera',
+  PART_RETURN: 'Devolución de compra por fuera',
 };
 
-/** MANUAL = typed by the administrator (or a bill payment); CLOSE = made by closing the day; MONTH = made by closing the month. */
-export const CASH_ENTRY_SOURCES = ['MANUAL', 'CLOSE', 'MONTH'] as const;
+/**
+ * MANUAL = typed by the administrator (or a bill payment); CLOSE = made by closing the day; MONTH = made by closing the month;
+ * SALE = made by a sale (the purchase of an outside part, or its return when the sale is voided): it is undone by voiding the sale.
+ */
+export const CASH_ENTRY_SOURCES = ['MANUAL', 'CLOSE', 'MONTH', 'SALE'] as const;
 export type CashEntrySource = (typeof CASH_ENTRY_SOURCES)[number];
 
 export const CASH_DAY_STATUSES = ['OPEN', 'CLOSED'] as const;
@@ -52,6 +59,7 @@ const OUTFLOW_TYPES: ReadonlySet<CashEntryType> = new Set([
   'SELLER_PAY',
   'MECHANIC_BONUS',
   'OWNER_WITHDRAWAL',
+  'PART_PURCHASE',
 ]);
 
 /** The signed amount to store: outflows negative. TRANSFER legs and DISCREPANCY are already signed by the caller. */

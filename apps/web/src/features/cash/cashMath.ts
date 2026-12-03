@@ -6,6 +6,7 @@ import {
   expectedBalance,
   insufficientFunds,
   type AccountFlow,
+  type ClosingEntry,
   type TransferRow,
 } from '@maxi/shared';
 import type { DayAccount, DayView } from './cashQueries';
@@ -21,23 +22,78 @@ export interface CloseChoices {
 }
 
 /**
- * Lo que sale de cada cuenta con los movimientos que hará el cierre (antes de que existan): el pago al mecánico y el almuerzo del
- * efectivo y cada devolución de su cuenta (por defecto el efectivo). Usa closingEntries de packages/shared, la misma lista que
- * guarda la API al cerrar.
+ * La cuenta de la que sale una devolución: la que la persona eligió; si no eligió, la cuenta donde el cliente pagó (decisión del
+ * usuario 2026-12-03: si pagó por Cuenta Juan, la devolución no debe salir del efectivo); y si esa ya no está activa, el efectivo.
  */
-export function autoOutByAccount(day: DayView, choices: CloseChoices): Map<string, number> {
+export function refundAccountOf(day: DayView, refund: DayView['refunds'][number], chosen: Record<string, string>): string {
   const cashId = day.accounts.find((a) => a.kind === 'CASH' && a.isActive)?.id ?? '';
-  const entries = closingEntries({
+  const paidWith = day.accounts.find((a) => a.id === refund.paidAccountId && a.isActive)?.id;
+  return chosen[refund.saleId] ?? paidWith ?? cashId;
+}
+
+/** Los movimientos que hará el cierre (antes de que existan), con la misma lista de packages/shared que guarda la API al cerrar. */
+function closingPreview(day: DayView, choices: CloseChoices): ClosingEntry[] {
+  const cashId = day.accounts.find((a) => a.kind === 'CASH' && a.isActive)?.id ?? '';
+  return closingEntries({
     day: day.day,
     cashAccountId: cashId,
     lunchAmount: day.lunchAmount,
     lunchSeller: choices.lunchSeller,
     lunchMechanic: choices.lunchMechanic,
     mechanics: day.mechanics,
-    refunds: day.refunds.map((refund) => ({ ...refund, accountId: choices.refundAccounts[refund.saleId] ?? cashId })),
+    refunds: day.refunds.map((refund) => ({ ...refund, accountId: refundAccountOf(day, refund, choices.refundAccounts) })),
   });
+}
+
+/**
+ * Lo que sale de cada cuenta con los movimientos que hará el cierre: el pago al mecánico y el almuerzo del efectivo y cada
+ * devolución de su cuenta (por defecto, donde pagó el cliente).
+ */
+export function autoOutByAccount(day: DayView, choices: CloseChoices): Map<string, number> {
   // Sin cuenta de efectivo activa la API no deja cerrar: lo que saldría del efectivo no se muestra en ninguna cuenta.
-  return closingOutByAccount(entries.filter((entry) => entry.accountId !== ''));
+  return closingOutByAccount(closingPreview(day, choices).filter((entry) => entry.accountId !== ''));
+}
+
+/** Lo que se oculta de cada cuenta en el cuadre porque se canceló dentro del mismo día. */
+export interface HiddenFlow {
+  salesIn: Map<string, number>;
+  entriesIn: Map<string, number>;
+  out: Map<string, number>;
+}
+
+type PerAccount = ReadonlyArray<{ accountId: string; amount: number }>;
+
+const addTo = (map: Map<string, number>, key: string, value: number): void => {
+  map.set(key, (map.get(key) ?? 0) + value);
+};
+
+/** Lo que se cancela entre `a` y `b` en cada cuenta: lo MENOR de los dos, para no esconder una diferencia real entre cuentas. */
+function cancelling(a: PerAccount, b: PerAccount): Array<[string, number]> {
+  const other = new Map(b.map((x) => [x.accountId, x.amount]));
+  return a.map((x): [string, number] => [x.accountId, Math.min(x.amount, other.get(x.accountId) ?? 0)]).filter(([, n]) => n > 0);
+}
+
+/**
+ * VENTA HECHA Y ANULADA EL MISMO DÍA = COMO SI NUNCA HUBIERA PASADO (decisión del usuario 2026-12-03). En el cuadre y en «Cobrado
+ * hoy» se resta lo que se cancela entre sí: el pago contra la devolución al cliente (con el día abierto, la que hará el cierre desde
+ * la cuenta elegida) y la compra por fuera contra la devolución de esa compra. Es solo presentación: el «Esperado» no cambia
+ * (se resta igual de entradas y salidas) y los libros siguen completos.
+ */
+export function hiddenFlow(day: DayView, choices: CloseChoices): HiddenFlow {
+  const hidden: HiddenFlow = { salesIn: new Map(), entriesIn: new Map(), out: new Map() };
+  for (const sale of day.cancelledSales) {
+    const pending = day.refunds.find((r) => r.saleId === sale.saleId);
+    const refunds: PerAccount = pending ? [{ accountId: refundAccountOf(day, pending, choices.refundAccounts), amount: pending.amount }] : sale.refunds;
+    for (const [accountId, n] of cancelling(sale.paid, refunds)) {
+      addTo(hidden.salesIn, accountId, n);
+      addTo(hidden.out, accountId, n);
+    }
+    for (const [accountId, n] of cancelling(sale.purchases, sale.returns)) {
+      addTo(hidden.out, accountId, n);
+      addTo(hidden.entriesIn, accountId, n);
+    }
+  }
+  return hidden;
 }
 
 /** Lo que los libros esperan en la cuenta al final del día. Un día cerrado muestra la cifra guardada. */
@@ -114,7 +170,7 @@ export interface CountRow {
 }
 
 /** Una fila del cuadre por cuenta: día abierto = lo que esperan los libros ahora (y lo escrito); día cerrado = la foto guardada. */
-export function buildCountRows(day: DayView, autoOut: Map<string, number>, typed: Record<string, string>): CountRow[] {
+export function buildCountRows(day: DayView, autoOut: Map<string, number>, typed: Record<string, string>, hidden: HiddenFlow): CountRow[] {
   return day.accounts.map((account) => {
     const saved = account.snapshot;
     const expected = expectedFor(account, autoOut);
@@ -122,9 +178,9 @@ export function buildCountRows(day: DayView, autoOut: Map<string, number>, typed
     return {
       account,
       openingBalance: account.openingBalance,
-      salesIn: account.salesIn,
-      entriesIn: saved ? saved.otherIn : account.manualIn,
-      out: saved ? saved.out : account.manualOut + (autoOut.get(account.id) ?? 0),
+      salesIn: account.salesIn - (hidden.salesIn.get(account.id) ?? 0),
+      entriesIn: (saved ? saved.otherIn : account.manualIn) - (hidden.entriesIn.get(account.id) ?? 0),
+      out: (saved ? saved.out : account.manualOut + (autoOut.get(account.id) ?? 0)) - (hidden.out.get(account.id) ?? 0),
       expected,
       counted,
       difference,

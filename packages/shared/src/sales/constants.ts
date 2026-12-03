@@ -1,11 +1,15 @@
-/** Lines a sale can have: inventory parts (they take stock), used parts that are not in the inventory, and labor. */
-export const SALE_LINE_TYPES = ['PRODUCT', 'USED_PART', 'LABOR'] as const;
+/**
+ * Lines a sale can have: inventory parts (they take stock), used parts that are not in the inventory, labor, and parts bought
+ * outside to resell (OUTSIDE_PART: bought at a cost from an account and sold at a price; no stock).
+ */
+export const SALE_LINE_TYPES = ['PRODUCT', 'USED_PART', 'LABOR', 'OUTSIDE_PART'] as const;
 export type SaleLineType = (typeof SALE_LINE_TYPES)[number];
 
 export const SALE_LINE_LABELS: Record<SaleLineType, string> = {
   PRODUCT: 'Repuesto',
   USED_PART: 'Repuesto de segunda',
   LABOR: 'Mano de obra',
+  OUTSIDE_PART: 'Repuesto comprado por fuera',
 };
 
 /** OPEN = still owes money (credit); PAID = fully paid; VOID = cancelled by an administrator. */

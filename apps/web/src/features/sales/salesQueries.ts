@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccountKind, RegisterStatus, SaleDetail, SaleProfitResponse, SalesCollected, SaleStatus, SaleSummary } from '@maxi/shared';
+import type { AccountKind, CostBreakdown, RegisterStatus, SaleDetail, SaleProfitResponse, SalesCollected, SaleStatus, SaleSummary } from '@maxi/shared';
 import { api } from '../../lib/api';
 import { refreshBusinessData } from '../../lib/refresh';
 import type { Page } from '../../lib/types';
@@ -21,6 +21,8 @@ export interface PriceCheck {
   profitAmount: number;
   profitPct: number | null;
   allowed: boolean;
+  /** Solo para el administrador: cómo se llegó al costo (bruto, descuento, neto, IVA). */
+  costBreakdown?: CostBreakdown;
 }
 
 /**
@@ -43,7 +45,8 @@ export function useCreateSale() {
 
 /**
  * Utilidad de las líneas PRODUCT a las que se les cambió el precio (se pregunta al servidor, que conoce el costo).
- * El vendedor ve la utilidad mientras edita un precio; las líneas que siguen con su precio de lista no se preguntan.
+ * El vendedor ve la utilidad mientras edita un precio; las líneas que siguen con su precio de lista no se preguntan
+ * (`includeUnedited` las pregunta todas: Mercado Libre y el administrador, que ve el desglose del costo de cada repuesto).
  */
 export function usePriceChecks(lines: readonly DraftLine[], includeUnedited = false): Map<string, PriceCheck | undefined> {
   const edited = lines.filter((l) => l.type === 'PRODUCT' && l.productId && l.listPrice !== undefined && (includeUnedited || l.unitPrice !== l.listPrice));

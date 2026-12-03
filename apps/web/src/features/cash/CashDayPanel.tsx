@@ -5,7 +5,7 @@ import { useToast } from '../../components/Toast';
 import { CashCount, Difference } from './CashCount';
 import { CashEntries } from './CashEntries';
 import { CashEntryDialog } from './CashEntryDialog';
-import { autoOutByAccount, buildCountRows, followingDay, formatDay, previousDay, type EntryKind } from './cashMath';
+import { autoOutByAccount, buildCountRows, followingDay, formatDay, hiddenFlow, previousDay, refundAccountOf, type EntryKind } from './cashMath';
 import { useCashActions, useCashDay, useRefreshCash, type ConfiguredOverview, type DayView } from './cashQueries';
 
 type Tone = 'accent' | 'ok' | 'warn' | 'mechanic' | 'neutral';
@@ -46,7 +46,6 @@ function DayBody({ view }: { view: DayView }) {
   const refreshCash = useRefreshCash();
   const toast = useToast();
   const open = view.status === 'OPEN';
-  const cash = view.accounts.find((a) => a.kind === 'CASH' && a.isActive);
 
   const [lunchSeller, setLunchSeller] = useState(true);
   const [lunchMechanic, setLunchMechanic] = useState(view.isSaturday);
@@ -61,9 +60,14 @@ function DayBody({ view }: { view: DayView }) {
     () => autoOutByAccount(view, { lunchSeller, lunchMechanic: view.isSaturday && lunchMechanic, refundAccounts }),
     [view, lunchSeller, lunchMechanic, refundAccounts],
   );
-  const rows = useMemo(() => buildCountRows(view, autoOut, typed), [view, autoOut, typed]);
+  const hidden = useMemo(
+    () => hiddenFlow(view, { lunchSeller, lunchMechanic: view.isSaturday && lunchMechanic, refundAccounts }),
+    [view, lunchSeller, lunchMechanic, refundAccounts],
+  );
+  const rows = useMemo(() => buildCountRows(view, autoOut, typed, hidden), [view, autoOut, typed, hidden]);
   const difference = rows.reduce((sum, r) => sum + r.difference, 0);
-  const collected = view.accounts.reduce((sum, a) => sum + a.salesIn, 0);
+  // Una venta hecha y anulada hoy no cuenta como cobrada: es como si nunca hubiera pasado.
+  const collected = rows.reduce((sum, r) => sum + r.salesIn, 0);
   const manual = view.entries;
   const lunchLabel = formatCop(view.lunchAmount);
 
@@ -75,7 +79,7 @@ function DayBody({ view }: { view: DayView }) {
           counted: rows.map((r) => ({ accountId: r.account.id, amount: r.counted })),
           lunchSeller,
           lunchMechanic: view.isSaturday && lunchMechanic,
-          refunds: view.refunds.map((r) => ({ saleId: r.saleId, accountId: refundAccounts[r.saleId] ?? cash?.id ?? '' })),
+          refunds: view.refunds.map((r) => ({ saleId: r.saleId, accountId: refundAccountOf(view, r, refundAccounts) })),
         },
       },
       {
@@ -246,7 +250,7 @@ function DayBody({ view }: { view: DayView }) {
                         <select
                           id={`refund-${r.saleId}`}
                           className="input !min-h-9 w-auto"
-                          value={refundAccounts[r.saleId] ?? cash?.id ?? ''}
+                          value={refundAccountOf(view, r, refundAccounts)}
                           onChange={(e) => setRefundAccounts((current) => ({ ...current, [r.saleId]: e.target.value }))}
                         >
                           {view.accounts

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  costBreakdownOf,
   formatSaleCode,
   profitOf,
   saleCreateSchema,
@@ -53,6 +54,13 @@ describe('estado y utilidad', () => {
     expect(profitOf(10_000, 0).pct).toBeNull();
   });
 
+  it('desglose del costo: bruto, descuento, neto, IVA y costo con IVA', () => {
+    const breakdown = costBreakdownOf({ costGross: 100_000, costNet: 90_000, costWithIva: 107_100 });
+    expect(breakdown).toEqual({ gross: 100_000, discountAmount: 10_000, discountPct: 0.1, net: 90_000, ivaAmount: 17_100, ivaPct: 0.19, withIva: 107_100 });
+    expect(costBreakdownOf({ costGross: null, costNet: null, costWithIva: null })).toBeNull();
+    expect(costBreakdownOf({ costGross: 0, costNet: 0, costWithIva: 0 })).toBeNull();
+  });
+
   it('consecutivo VEN-000001', () => {
     expect(formatSaleCode(1)).toBe('VEN-000001');
     expect(formatSaleCode(123456)).toBe('VEN-123456');
@@ -71,6 +79,13 @@ describe('crear una venta', () => {
     expect(result.success).toBe(false);
     const fields = result.error?.issues.map((i) => i.path[0]);
     expect(fields).toEqual(expect.arrayContaining(['customerName', 'customerPhone', 'vehiclePlate', 'vehicleModel']));
+  });
+
+  it('«el cliente no dejó datos»: con mano de obra no se exige nada, pero con saldo por pagar sí no se puede omitir', () => {
+    expect(saleCreateSchema.safeParse({ lines: [labor], payments: [{ accountId: 'a1', amount: 500_000 }], noCustomerData: true }).success).toBe(true);
+    const credit = saleCreateSchema.safeParse({ lines: [part], payments: [], noCustomerData: true });
+    expect(credit.success).toBe(false);
+    expect(credit.error?.issues.map((i) => i.path[0])).toEqual(['noCustomerData']);
   });
 
   it('con los datos completos pasa y los normaliza (mayúsculas, placa sin guion, teléfono solo números)', () => {

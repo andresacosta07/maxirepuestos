@@ -83,12 +83,44 @@ function PaymentForm({ sale }: { sale: SaleDetail }) {
   );
 }
 
+const MOVEMENT_LABELS = { PURCHASE: 'Compra por fuera', RETURN: 'Compra devuelta al proveedor' } as const;
+
+/**
+ * La plata que esta venta movió de las cuentas por sus repuestos comprados por fuera: la compra y, si se anuló, su devolución.
+ * Es solo para el equipo (aquí y en «Movimientos del día» del cierre de caja); el comprobante del cliente NO lo muestra.
+ */
+function CashMovements({ movements }: { movements: SaleDetail['cashMovements'] }) {
+  if (movements.length === 0) return null;
+  return (
+    <div>
+      <Heading>Movimientos de caja de esta venta</Heading>
+      <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Movimientos de caja de esta venta">
+        {movements.map((m) => (
+          <li key={m.id} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm ${m.voided ? 'text-muted line-through' : ''}`}>
+            <span className="min-w-0">
+              <span className="badge mr-2 bg-accent-soft text-accent">{MOVEMENT_LABELS[m.kind]}</span>
+              <strong>{m.account}</strong>
+              <span className="block text-xs text-muted">{[m.note, m.day].filter(Boolean).join(' · ')}</span>
+            </span>
+            <span className={`tabular font-semibold ${m.kind === 'PURCHASE' ? 'text-danger' : ''}`}>
+              {m.kind === 'PURCHASE' ? '− ' : '+ '}
+              {formatCop(m.amount)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Voiding is the correction (administrators only): the parts return to the stock and the sale stays in the history. */
 function VoidForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const voidSale = useVoidSale();
   const toast = useToast();
+  const purchases = sale.cashMovements.filter((m) => m.kind === 'PURCHASE' && !m.voided);
+  const purchased = purchases.reduce((sum, m) => sum + m.amount, 0);
 
   if (!open) {
     return (
@@ -107,6 +139,11 @@ function VoidForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) {
         Motivo de la anulación
       </label>
       <input id="void-reason" className="input" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} data-autofocus />
+      {purchases.length > 0 && (
+        <p className="text-sm text-muted">
+          Esta venta tenía repuestos comprados por fuera ({formatCop(purchased)}): al anularla, esa plata vuelve hoy a la cuenta de donde salió la compra.
+        </p>
+      )}
       <div className="flex gap-2">
         <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
           No anular
@@ -258,6 +295,12 @@ export function SaleDetailDialog({ saleId, onClose }: { saleId: string; onClose:
                     <dd className="tabular">{formatCop(profit.data.usedParts)}</dd>
                   </div>
                 )}
+                {profit.data.outsideParts !== 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Repuestos comprados por fuera (venta − compra)</dt>
+                    <dd className="tabular">{formatCop(profit.data.outsideParts)}</dd>
+                  </div>
+                )}
                 {profit.data.laborShop > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-muted">Mano de obra del taller (50 %)</dt>
@@ -298,6 +341,8 @@ export function SaleDetailDialog({ saleId, onClose }: { saleId: string; onClose:
               </ul>
             )}
           </div>
+
+          <CashMovements movements={sale.cashMovements} />
 
           {sale.status === 'OPEN' && <PaymentForm sale={sale} />}
           {isAdmin && sale.status !== 'VOID' && <VoidForm sale={sale} onDone={() => undefined} />}

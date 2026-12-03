@@ -55,12 +55,15 @@ describe('cuadre', () => {
       'SELLER_PAY',
       'MECHANIC_BONUS',
       'OWNER_WITHDRAWAL',
+      'PART_PURCHASE',
     ] as const)
       expect(signedAmount(type, 5_000), type).toBe(-5_000);
     expect(signedAmount('DISCREPANCY', -3_000)).toBe(-3_000);
     expect(signedAmount('DISCREPANCY', 3_000)).toBe(3_000);
     expect(signedAmount('TRANSFER', 7_000)).toBe(7_000);
-    expect(CASH_ENTRY_TYPES).toHaveLength(12);
+    // Lo que vuelve de una compra devuelta al proveedor entra a la cuenta.
+    expect(signedAmount('PART_RETURN', 7_000)).toBe(7_000);
+    expect(CASH_ENTRY_TYPES).toHaveLength(14);
   });
 
   it('el almuerzo: el del vendedor siempre y el del mecánico solo los sábados', () => {

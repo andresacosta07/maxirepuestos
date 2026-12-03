@@ -29,13 +29,24 @@ const vehicleModel = z.string().trim().min(2, 'Escribe el modelo del vehículo')
 const productLine = z.object({ type: z.literal('PRODUCT'), productId: id, quantity, unitPrice: pesos }).strict();
 const usedPartLine = z.object({ type: z.literal('USED_PART'), description, quantity, unitPrice: price }).strict();
 const laborLine = z.object({ type: z.literal('LABOR'), description, unitPrice: price }).strict();
+/** Repuesto comprado por fuera para revenderlo: lo que costó (unitCost), a cuánto se vende (unitPrice) y de qué cuenta salió la plata. */
+const outsidePartLine = z
+  .object({
+    type: z.literal('OUTSIDE_PART'),
+    description,
+    quantity,
+    unitCost: pesos.min(1, 'Escribe lo que costó la compra'),
+    unitPrice: pesos.min(1, 'Escribe a cuánto se vende el repuesto comprado por fuera'),
+    purchaseAccountId: z.string().trim().min(1, 'Elige de qué cuenta salió la plata de la compra').max(64),
+  })
+  .strict();
 
 const payment = z.object({ accountId: id, amount: price }).strict();
 
 export const saleCreateSchema = z
   .object({
     lines: z
-      .array(z.discriminatedUnion('type', [productLine, usedPartLine, laborLine]))
+      .array(z.discriminatedUnion('type', [productLine, usedPartLine, laborLine, outsidePartLine]))
       .min(1, 'Agrega al menos un repuesto o un trabajo')
       .max(50, 'Una venta no puede tener más de 50 líneas'),
     /** Only for labor: who gets the mechanic's half. Empty = the default mechanic. */
@@ -45,6 +56,8 @@ export const saleCreateSchema = z
     vehiclePlate: z.preprocess(emptyToUndefined, plate.optional()),
     vehicleModel: z.preprocess(emptyToUndefined, vehicleModel.optional()),
     notes: z.preprocess(emptyToUndefined, z.string().trim().max(300).optional()),
+    /** El cliente se fue sin dejar datos: no se exigen nombre, teléfono, placa ni modelo (solo si no queda saldo por pagar). */
+    noCustomerData: z.boolean().default(false),
     /** What the customer pays now. Less than the total = credit (the sale stays open). */
     payments: z.array(payment).max(10).default([]),
     /** Mercado Libre: sold through the marketplace, which keeps commission out of the payment. */
@@ -73,6 +86,9 @@ export const saleCreateSchema = z
     // Labor needs the full customer + vehicle record; credit needs at least a way to reach the customer.
     const hasLabor = sale.lines.some((l) => l.type === 'LABOR');
     const owes = paid < total;
+    // Sin datos del cliente solo se puede si no debe nada: a quien queda debiendo hay que saber cómo encontrarlo.
+    if (sale.noCustomerData && owes) issue('noCustomerData', 'Con saldo por pagar no se puede omitir el nombre y el teléfono del cliente');
+    if (sale.noCustomerData) return;
     if (hasLabor || owes) {
       const why = hasLabor ? 'es obligatorio cuando hay mano de obra' : 'es obligatorio cuando queda saldo por pagar';
       if (!sale.customerName) issue('customerName', `El nombre del cliente ${why}`);
@@ -131,5 +147,9 @@ export const salePaymentCreateSchema = payment;
 export type SalePaymentCreateInput = z.infer<typeof salePaymentCreateSchema>;
 
 /** Voiding is the correction: only an administrator, always with a reason. */
-export const saleVoidSchema = z.object({ reason: z.string().trim().min(3, 'Escribe el motivo de la anulación').max(200) }).strict();
+export const saleVoidSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Escribe el motivo de la anulación').max(200),
+  })
+  .strict();
 export type SaleVoidInput = z.infer<typeof saleVoidSchema>;

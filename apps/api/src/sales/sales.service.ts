@@ -9,6 +9,8 @@ import {
   formatCop,
   formatSaleCode,
   lineTotal,
+  outflowsByAccount,
+  costBreakdownOf,
   profitOf,
   receiptFileName,
   saleStatusFor,
@@ -29,16 +31,19 @@ import {
   type RegisterStatus,
 } from '@maxi/shared';
 import { AuditService } from '../audit/audit.service';
-import { assertRegisterOpen, isRegisterClosed, today } from '../cash/cash-rules';
+import { assertFunds, readSettings } from '../cash/cash-ledger';
+import { assertEditableDay, assertRegisterOpen, isRegisterClosed, today } from '../cash/cash-rules';
 import { currentUser } from '../auth/request-context';
 import { dayRange } from '../common/day-range';
 import { guarded } from '../common/prisma-errors';
 import { StockService } from '../inventory/stock.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildReceiptPdf } from './receipt-pdf';
-import { SALE_LIST_SELECT, SALE_SELECT, serializeSale, serializeSaleSummary } from './sale-serializer';
+import { SALE_CASH_SELECT, SALE_LIST_SELECT, SALE_SELECT, serializeCashMovements, serializeSale, serializeSaleSummary } from './sale-serializer';
 
 type Tx = Prisma.TransactionClient;
+type OutsidePartLine = Extract<SaleCreateInput['lines'][number], { type: 'OUTSIDE_PART' }>;
+const isOutsidePart = (line: SaleCreateInput['lines'][number]): line is OutsidePartLine => line.type === 'OUTSIDE_PART';
 
 const label = (p: { brand: { name: string }; manufacturerRef: string }): string => `${p.brand.name} ${p.manufacturerRef}`;
 
@@ -71,7 +76,10 @@ export class SalesService {
    * de a un repuesto. El vendedor no puede vender por debajo del costo (sin pérdida) ni un repuesto sin costo registrado.
    */
   async priceCheck(input: PriceCheckInput) {
-    const product = await this.prisma.product.findFirst({ where: { id: input.productId, isActive: true }, select: { salePrice: true, costWithIva: true } });
+    const product = await this.prisma.product.findFirst({
+      where: { id: input.productId, isActive: true },
+      select: { salePrice: true, costWithIva: true, costGross: true, costNet: true },
+    });
     if (!product) throw new NotFoundException('Producto no encontrado');
     const user = currentUser();
     // Con la utilidad se puede deducir el costo (el dueño decidió mostrarla igual, M-1 de AUDITORIA.md): cada consulta del
@@ -80,11 +88,14 @@ export class SalesService {
       await this.audit.log({ entity: 'Product', entityId: input.productId, action: 'PRICE_CHECK', userId: user.id, changes: { unitPrice: input.unitPrice } });
     }
     const profit = profitOf(input.unitPrice, product.costWithIva ?? 0);
+    const isAdmin = user?.role === 'ADMIN';
     return {
       listPrice: product.salePrice,
       profitAmount: profit.amount,
       profitPct: profit.pct,
-      allowed: user?.role === 'ADMIN' || (hasCost(product.costWithIva) && profit.amount >= 0),
+      allowed: isAdmin || (hasCost(product.costWithIva) && profit.amount >= 0),
+      // El desglose del costo (bruto, descuento, neto, IVA) es SOLO del administrador: al vendedor nunca se le manda.
+      ...(isAdmin && { costBreakdown: costBreakdownOf(product) }),
     };
   }
 
@@ -223,8 +234,18 @@ export class SalesService {
           });
         }
         await tx.sale.update({ where: { id }, data: { status: 'VOID', voidedAt: new Date(), voidedById: user.id, voidReason: input.reason } });
+        // Repuestos comprados por fuera: siempre se da por devuelta la compra al proveedor (decisión del usuario 2026-12-03), así que esa
+        // plata vuelve hoy a la cuenta de la compra.
+        const purchaseReturned = await this.returnPurchases(tx, { saleId: id, code, userId: user.id });
         await this.audit.log(
-          { entity: 'Sale', entityId: id, action: 'VOID', userId: user.id, ip, changes: { code, reason: input.reason, refundDue: sale.paidTotal } },
+          {
+            entity: 'Sale',
+            entityId: id,
+            action: 'VOID',
+            userId: user.id,
+            ip,
+            changes: { code, reason: input.reason, refundDue: sale.paidTotal, ...(purchaseReturned > 0 && { purchaseReturned }) },
+          },
           tx,
         );
         return this.readWith(tx, id);
@@ -281,6 +302,7 @@ export class SalesService {
         this.prisma.$transaction(async (tx) => {
           await assertRegisterOpen(tx, 'SALE');
           const products = await this.checkProducts(tx, input, user.role === 'ADMIN');
+          await this.checkOutsideParts(tx, input.lines.filter(isOutsidePart), user.role === 'ADMIN');
           const mechanicId = await this.resolveMechanic(tx, input);
           await this.checkAccounts(tx, input);
 
@@ -319,8 +341,10 @@ export class SalesService {
                     quantity: line.type === 'LABOR' ? 1 : line.quantity,
                     unitPrice: line.unitPrice,
                     lineTotal: amount,
-                    unitCost: product?.costWithIva ?? null,
+                    // PRODUCT: el costo del repuesto al venderlo. OUTSIDE_PART: lo que costó la compra (por unidad).
+                    unitCost: line.type === 'OUTSIDE_PART' ? line.unitCost : (product?.costWithIva ?? null),
                     listPrice: product?.salePrice ?? null,
+                    purchaseAccountId: line.type === 'OUTSIDE_PART' ? line.purchaseAccountId : null,
                     mechanicShare: line.type === 'LABOR' ? splitLabor(amount).mechanic : 0,
                     // El libro fiscal conserva cómo era el producto CUANDO se vendió.
                     fiscalBook: product?.fiscalBook ?? false,
@@ -354,6 +378,9 @@ export class SalesService {
             });
           }
 
+          // Los repuestos comprados por fuera: la plata de la compra sale de su cuenta, en esta misma transacción.
+          const outsideParts = await this.recordOutsidePurchases(tx, { saleId: sale.id, code, userId: user.id, input });
+
           await this.audit.log(
             {
               entity: 'Sale',
@@ -361,7 +388,14 @@ export class SalesService {
               action: 'CREATE',
               userId: user.id,
               ip,
-              changes: { code, total: totals.total, paidTotal, lines: input.lines.length, mechanicTotal: totals.mechanicTotal },
+              changes: {
+                code,
+                total: totals.total,
+                paidTotal,
+                lines: input.lines.length,
+                mechanicTotal: totals.mechanicTotal,
+                ...(outsideParts > 0 && { outsideParts }),
+              },
             },
             tx,
           );
@@ -399,6 +433,88 @@ export class SalesService {
     return products;
   }
 
+  /**
+   * Repuestos comprados por fuera: la cuenta de la compra existe y está activa y, para el vendedor, el precio de venta no queda por
+   * debajo de lo que costó (él mismo escribió ese costo, así que el mensaje puede decirlo). El administrador puede vender con pérdida.
+   */
+  private async checkOutsideParts(tx: Tx, lines: readonly OutsidePartLine[], isAdmin: boolean): Promise<void> {
+    if (lines.length === 0) return;
+    for (const line of lines) {
+      if (!isAdmin && line.unitPrice < line.unitCost) {
+        throw new UnprocessableEntityException(
+          `El precio de venta de ${line.description} no puede ser menor a lo que costó la compra (${formatCop(line.unitCost)})`,
+        );
+      }
+    }
+    const ids = [...new Set(lines.map((l) => l.purchaseAccountId))];
+    const found = await tx.paymentAccount.count({ where: { id: { in: ids }, isActive: true } });
+    if (found !== ids.length) throw new UnprocessableEntityException('La cuenta de donde salió la compra no existe o está desactivada');
+  }
+
+  /**
+   * LA PLATA DE LOS REPUESTOS COMPRADOS POR FUERA (2026-12-03, decisión del usuario). Un movimiento PART_PURCHASE por línea, de la
+   * cuenta de la compra, en la misma transacción de la venta (sin saldo no sale plata). No hay traslados automáticos: la compra baja
+   * la cuenta de donde salió y el pago del cliente sube la cuenta donde entró, que es lo que realmente pasó.
+   * Devuelve cuántas líneas por fuera tenía la venta.
+   */
+  private async recordOutsidePurchases(tx: Tx, sale: { saleId: string; code: string; userId: string; input: SaleCreateInput }): Promise<number> {
+    const purchases = sale.input.lines.filter(isOutsidePart);
+    if (purchases.length === 0) return 0;
+
+    const settings = await readSettings(tx);
+    if (!settings.openingDate) {
+      throw new UnprocessableEntityException(
+        'Para registrar una compra por fuera primero hay que escribir los saldos iniciales en Cierre de caja (lo hace un administrador)',
+      );
+    }
+    const day = today();
+    const openingDate = await assertEditableDay(tx, settings, day);
+
+    const spent = purchases.map((l) => ({ accountId: l.purchaseAccountId, amount: l.unitCost * l.quantity }));
+    // La venta y sus pagos ya están guardados: si el cliente pagó a la misma cuenta de la compra, esa plata ya cuenta.
+    await assertFunds(tx, openingDate, day, outflowsByAccount(spent.map((s) => ({ accountId: s.accountId, amount: -s.amount }))));
+    await tx.cashEntry.createMany({
+      data: purchases.map((line) => ({
+        day,
+        type: 'PART_PURCHASE',
+        accountId: line.purchaseAccountId,
+        amount: -(line.unitCost * line.quantity),
+        note: `Compra por fuera · ${sale.code} · ${line.description} · ${line.quantity} × ${formatCop(line.unitCost)}`,
+        saleId: sale.saleId,
+        source: 'SALE',
+        createdById: sale.userId,
+      })),
+    });
+    return purchases.length;
+  }
+
+  /**
+   * Al anular una venta con repuestos comprados por fuera, la compra se da siempre por devuelta al proveedor: la plata vuelve HOY a la
+   * cuenta de la compra (un movimiento PART_RETURN; el de la compra queda como estaba, el libro no se reescribe).
+   */
+  private async returnPurchases(tx: Tx, sale: { saleId: string; code: string; userId: string }): Promise<number> {
+    const purchases = await tx.cashEntry.findMany({
+      where: { saleId: sale.saleId, type: 'PART_PURCHASE', voidedAt: null },
+      select: { accountId: true, amount: true },
+    });
+    if (purchases.length === 0) return 0;
+    const day = today();
+    await assertEditableDay(tx, await readSettings(tx), day);
+    await tx.cashEntry.createMany({
+      data: purchases.map((p) => ({
+        day,
+        type: 'PART_RETURN',
+        accountId: p.accountId,
+        amount: Math.abs(p.amount),
+        note: `Compra devuelta al proveedor · ${sale.code} · ${formatCop(Math.abs(p.amount))}`,
+        saleId: sale.saleId,
+        source: 'SALE',
+        createdById: sale.userId,
+      })),
+    });
+    return purchases.reduce((sum, p) => sum + Math.abs(p.amount), 0);
+  }
+
   /** Solo las ventas con mano de obra tienen mecánico: el elegido o el predeterminado. */
   private async resolveMechanic(tx: Tx, input: SaleCreateInput): Promise<string | undefined> {
     if (!input.lines.some((l) => l.type === 'LABOR')) return undefined;
@@ -416,9 +532,15 @@ export class SalesService {
     if (found !== ids.length) throw new UnprocessableEntityException('Alguna cuenta de pago no existe o está desactivada');
   }
 
-  private async readWith(db: Pick<Tx, 'sale'>, id: string) {
+  private async readWith(db: Pick<Tx, 'sale' | 'cashEntry'>, id: string) {
     const row = await db.sale.findUnique({ where: { id }, select: SALE_SELECT });
     if (!row) throw new NotFoundException('Venta no encontrada');
-    return serializeSale(row);
+    // Lo que la venta movió entre cuentas por sus repuestos comprados por fuera (para el equipo; nunca va en el comprobante).
+    const movements = await db.cashEntry.findMany({
+      where: { saleId: id, type: { in: ['PART_PURCHASE', 'PART_RETURN'] } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: SALE_CASH_SELECT,
+    });
+    return serializeSale(row, serializeCashMovements(movements));
   }
 }

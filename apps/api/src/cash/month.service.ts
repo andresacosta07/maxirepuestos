@@ -41,7 +41,7 @@ async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
     },
   });
   // La utilidad de las ventas sale de packages/shared (la misma fórmula que la utilidad de cada venta).
-  const { productsProfit, usedParts, laborShop, commission: commissions } = totalProfit(sales.map(savedSaleProfit));
+  const { productsProfit, usedParts, outsideParts, laborShop, commission: commissions } = totalProfit(sales.map(savedSaleProfit));
 
   const entries = await db.cashEntry.findMany({
     where: { voidedAt: null, day: { gte: first, lte: last }, type: { in: ['EXPENSE', 'LUNCH', 'FEE', 'BILL_PAYMENT', 'DISCREPANCY'] } },
@@ -53,7 +53,9 @@ async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
   const total = (predicate: (e: (typeof entries)[number]) => boolean) => entries.filter(predicate).reduce((sum, e) => sum + Math.abs(e.amount), 0);
   return {
     productsProfit,
-    usedParts,
+    // Repuestos de segunda + lo que se ganó con los comprados por fuera (venta − compra). La compra NO es un gasto del mes: su costo
+    // ya está descontado en esa ganancia (si también restara como gasto, se descontaría dos veces).
+    usedParts: usedParts + outsideParts,
     laborShop,
     commissions,
     expensesMisc: total((e) => e.type === 'EXPENSE'),

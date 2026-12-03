@@ -28,7 +28,7 @@ export const SALES_TOUR: readonly TourStep[] = [
   {
     target: 'sales-cart',
     title: 'La venta actual',
-    body: 'Con «Agregar» pones el repuesto en la venta. Aquí la abres y, sin cerrarla, puedes seguir agregando repuestos con su buscador (escribe y presiona Enter). También ajustas el precio (verás tu utilidad mientras lo cambias; no puede quedar por debajo del costo), sumar mano de obra (se reparte 50 % para el mecánico y 50 % para el taller) o un repuesto de segunda, escribir los datos del cliente y registrar el pago.',
+    body: 'Con «Agregar» pones el repuesto en la venta. Aquí la abres y, sin cerrarla, puedes seguir agregando repuestos con su buscador (escribe y presiona Enter). También ajustas el precio (verás tu utilidad mientras lo cambias; no puede quedar por debajo del costo), sumar mano de obra (se reparte 50 % para el mecánico y 50 % para el taller), un repuesto de segunda o un repuesto comprado por fuera (pide lo que costó y de qué cuenta salió la plata), escribir los datos del cliente y registrar el pago.',
   },
   {
     target: 'sales-cart',
