@@ -36,3 +36,6 @@ docs/~$*
 .playwright-mcp/
 # Ambiente de pruebas (QA): copia de la base con datos inventados y su compilación aparte.
 /qa/
+
+# Configuración local de Claude Code
+/.claude/
