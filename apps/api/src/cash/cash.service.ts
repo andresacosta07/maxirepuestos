@@ -39,6 +39,7 @@ import {
   workOfDay,
 } from './cash-ledger';
 import { assertEditableDay, closeBlock, closedMonthOf, today } from './cash-rules';
+import { profitBetween } from './profit-ledger';
 
 @Injectable()
 export class CashService {
@@ -218,6 +219,8 @@ export class CashService {
       .filter((a) => a.isActive || a.openingBalance !== 0 || a.salesIn !== 0 || a.manualIn !== 0 || a.manualOut !== 0 || a.snapshot !== null);
 
     const blockedReason = await closeBlock(this.prisma, settings, day);
+    // La ganancia del día línea por línea, con la misma cuenta del cierre de mes (la suma de los días da la utilidad del mes).
+    const profit = await profitBetween(this.prisma, day, day);
     return {
       day,
       status,
@@ -248,6 +251,7 @@ export class CashService {
       mechanics: status === 'OPEN' ? work.mechanics : [],
       refunds: status === 'OPEN' ? work.refunds : [],
       receivable: { count: receivable._count, balance: (receivable._sum.total ?? 0) - (receivable._sum.paidTotal ?? 0) },
+      profit: { ...profit.detail, expenses: profit.expenses },
       closed:
         status === 'CLOSED' && row
           ? {

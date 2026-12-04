@@ -7,25 +7,12 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { MonthPicker } from '../../components/MonthPicker';
 import { useToast } from '../../components/Toast';
 import { Difference } from './CashCount';
+import { FigureRow as Row } from './FigureRow';
 import { useCashActions, useCashMonth, useCashMonths, useRefreshCash, type ConfiguredOverview, type MonthView } from './cashQueries';
 
 /** "2026-10" -> "octubre de 2026". */
 const monthName = (month: string): string =>
   new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00.000Z`));
-
-/** A line of the month: what adds (green, +) or subtracts (red, −); zero lines are greyed out. */
-function Row({ label, value, strong, minus }: { label: string; value: number; strong?: boolean; minus?: boolean }) {
-  const color = value === 0 ? 'text-muted' : minus ? 'text-danger' : 'text-ok';
-  return (
-    <div className="flex items-center justify-between gap-3 py-1">
-      <dt className={strong ? 'font-semibold' : value === 0 ? 'text-muted' : ''}>{label}</dt>
-      <dd className={`tabular ${strong ? 'text-base font-bold' : `font-medium ${color}`}`}>
-        {!strong && value > 0 ? (minus ? '− ' : '+ ') : ''}
-        {formatCop(value)}
-      </dd>
-    </div>
-  );
-}
 
 /** One step of the sharing, like a written sum: "Utilidad − inversión = se puede repartir…". */
 function Step({ label, value, sign, total }: { label: string; value: number; sign?: '−' | '='; total?: boolean }) {

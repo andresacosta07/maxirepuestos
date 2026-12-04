@@ -7,3 +7,4 @@ export * from './responses';
 export * from './funds';
 export * from './transfers';
 export * from './register';
+export * from './profit-detail';

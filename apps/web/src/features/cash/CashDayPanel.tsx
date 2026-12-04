@@ -1,34 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { formatCop } from '@maxi/shared';
 import { CashIcon, ChevronIcon, CreditIcon, TagIcon, WrenchIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
 import { CashCount, Difference } from './CashCount';
 import { CashEntries } from './CashEntries';
 import { CashEntryDialog } from './CashEntryDialog';
-import { autoOutByAccount, buildCountRows, followingDay, formatDay, hiddenFlow, previousDay, refundAccountOf, type EntryKind } from './cashMath';
+import { DayProfit } from './DayProfit';
+import { Stat } from './Stat';
+import { autoOutByAccount, buildCountRows, followingDay, formatDay, hiddenFlow, pendingLunch, previousDay, refundAccountOf, type EntryKind } from './cashMath';
 import { useCashActions, useCashDay, useRefreshCash, type ConfiguredOverview, type DayView } from './cashQueries';
-
-type Tone = 'accent' | 'ok' | 'warn' | 'mechanic' | 'neutral';
-const TONES: Record<Tone, { chip: string; edge: string }> = {
-  accent: { chip: 'bg-accent-soft text-accent', edge: 'border-l-[var(--color-accent)]' },
-  ok: { chip: 'bg-ok-soft text-ok', edge: 'border-l-[var(--color-ok)]' },
-  warn: { chip: 'bg-warn-soft text-warn', edge: 'border-l-[var(--color-warn)]' },
-  mechanic: { chip: 'bg-[#7c3aed1a] text-[#6d28d9] dark:text-[#a78bfa]', edge: 'border-l-[#7c3aed]' },
-  neutral: { chip: 'bg-surface-2 text-muted', edge: 'border-l-[var(--color-line)]' },
-};
-
-function Stat({ label, value, hint, tone, icon }: { label: string; value: string; hint?: string; tone: Tone; icon: ReactNode }) {
-  return (
-    <div className={`card flex gap-3 border-l-4 p-4 ${TONES[tone].edge}`}>
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONES[tone].chip}`}>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-sm text-muted">{label}</p>
-        <p className="tabular text-xl font-semibold">{value}</p>
-        {hint && <p className="text-xs text-muted">{hint}</p>}
-      </div>
-    </div>
-  );
-}
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -66,6 +46,11 @@ function DayBody({ view }: { view: DayView }) {
   );
   const rows = useMemo(() => buildCountRows(view, autoOut, typed, hidden), [view, autoOut, typed, hidden]);
   const difference = rows.reduce((sum, r) => sum + r.difference, 0);
+  // Lo que hará el cierre y aún no está en los libros (solo con el día abierto): la utilidad del día ya lo descuenta.
+  const pending = useMemo(
+    () => ({ lunch: pendingLunch(view, { lunchSeller, lunchMechanic: view.isSaturday && lunchMechanic, refundAccounts }), discrepancy: open ? difference : 0 }),
+    [view, lunchSeller, lunchMechanic, refundAccounts, open, difference],
+  );
   // Una venta hecha y anulada hoy no cuenta como cobrada: es como si nunca hubiera pasado.
   const collected = rows.reduce((sum, r) => sum + r.salesIn, 0);
   const manual = view.entries;
@@ -160,6 +145,8 @@ function DayBody({ view }: { view: DayView }) {
           cliente abone, entra el día del abono.
         </p>
       )}
+
+      <DayProfit view={view} pending={pending} />
 
       <section className="space-y-3" aria-labelledby="mov-title">
         <div className="flex flex-wrap items-center justify-between gap-2">

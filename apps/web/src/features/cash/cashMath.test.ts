@@ -11,6 +11,7 @@ import {
   followingDay,
   formatDay,
   hiddenFlow,
+  pendingLunch,
   previousDay,
   refundAccountOf,
 } from './cashMath';
@@ -46,11 +47,28 @@ const day = (over: Partial<DayView> = {}): DayView => ({
   mechanics: [{ mechanicId: 'm1', name: 'Carlos', amount: 250_000, salesCount: 1 }],
   refunds: [],
   receivable: { count: 0, balance: 0 },
+  profit: {
+    lines: { PRODUCT: [], USED_PART: [], OUTSIDE_PART: [], LABOR: [] },
+    commissions: [],
+    totals: { productsProfit: 0, usedParts: 0, outsideParts: 0, laborShop: 0, commission: 0, gross: 0, real: 0 },
+    salesCount: 0,
+    expenses: { expensesMisc: 0, expensesLunch: 0, expensesFees: 0, expensesBills: 0, discrepancy: 0 },
+  },
   closed: null,
   ...over,
 });
 
 describe('lo que hará el cierre (antes de hacerlo)', () => {
+  it('el almuerzo pendiente (para la utilidad del día) sigue lo marcado; con el día cerrado ya está en los libros', () => {
+    const none = { lunchSeller: false, lunchMechanic: false, refundAccounts: {} };
+    expect(pendingLunch(day(), { ...none, lunchSeller: true })).toBe(10_000);
+    expect(pendingLunch(day(), none)).toBe(0);
+    // El del mecánico solo cuenta los sábados.
+    expect(pendingLunch(day(), { ...none, lunchSeller: true, lunchMechanic: true })).toBe(10_000);
+    expect(pendingLunch(day({ day: '2026-11-28', isSaturday: true }), { ...none, lunchSeller: true, lunchMechanic: true })).toBe(20_000);
+    expect(pendingLunch(day({ status: 'CLOSED' }), { ...none, lunchSeller: true })).toBe(0);
+  });
+
   it('el mecánico y el almuerzo salen del efectivo', () => {
     const out = autoOutByAccount(day(), { lunchSeller: true, lunchMechanic: false, refundAccounts: {} });
     expect(out.get('cash')).toBe(250_000 + 10_000);

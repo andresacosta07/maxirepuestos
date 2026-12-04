@@ -12,8 +12,7 @@ import {
   shareOut,
   type MonthCloseInput,
   type MonthFigures,
-  savedSaleProfit,
-  totalProfit,
+  periodFigures,
   type MonthRow,
   type MonthView,
 } from '@maxi/shared';
@@ -22,49 +21,15 @@ import { ActorService } from '../auth/actor.service';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertEditableDay, today } from './cash-rules';
-import { endOfDay, startOfDay } from '../common/day-range';
 import { assertFunds, readSettings, type Db } from './cash-ledger';
+import { profitBetween } from './profit-ledger';
 
 const groupOf = (month: string): string => `MONTH:${month}`;
 
-/** Lo que el mes ganó y gastó, según lo registrado (ventas con el costo guardado en cada línea, movimientos y facturas pagadas). */
+/** Lo que el mes ganó y gastó, según lo registrado: la misma cuenta del cierre del día (`profitBetween`), sumada en todo el mes. */
 async function figuresOf(db: Db, month: string): Promise<MonthFigures> {
-  const first = monthFirstDay(month);
-  const last = monthLastDay(month);
-  const sales = await db.sale.findMany({
-    where: { status: { not: 'VOID' }, createdAt: { gte: startOfDay(first), lte: endOfDay(last) } },
-    select: {
-      laborTotal: true,
-      mechanicTotal: true,
-      commission: true,
-      lines: { select: { type: true, quantity: true, unitPrice: true, lineTotal: true, unitCost: true } },
-    },
-  });
-  // La utilidad de las ventas sale de packages/shared (la misma fórmula que la utilidad de cada venta).
-  const { productsProfit, usedParts, outsideParts, laborShop, commission: commissions } = totalProfit(sales.map(savedSaleProfit));
-
-  const entries = await db.cashEntry.findMany({
-    where: { voidedAt: null, day: { gte: first, lte: last }, type: { in: ['EXPENSE', 'LUNCH', 'FEE', 'BILL_PAYMENT', 'DISCREPANCY'] } },
-    select: { type: true, amount: true, payableId: true },
-  });
-  const payableIds = [...new Set(entries.flatMap((e) => (e.type === 'BILL_PAYMENT' && e.payableId ? [e.payableId] : [])))];
-  const kinds = new Map((await db.payable.findMany({ where: { id: { in: payableIds } }, select: { id: true, kind: true } })).map((p) => [p.id, p.kind]));
-
-  const total = (predicate: (e: (typeof entries)[number]) => boolean) => entries.filter(predicate).reduce((sum, e) => sum + Math.abs(e.amount), 0);
-  return {
-    productsProfit,
-    // Repuestos de segunda + lo que se ganó con los comprados por fuera (venta − compra). La compra NO es un gasto del mes: su costo
-    // ya está descontado en esa ganancia (si también restara como gasto, se descontaría dos veces).
-    usedParts: usedParts + outsideParts,
-    laborShop,
-    commissions,
-    expensesMisc: total((e) => e.type === 'EXPENSE'),
-    expensesLunch: total((e) => e.type === 'LUNCH'),
-    expensesFees: total((e) => e.type === 'FEE'),
-    // Una factura de proveedor se paga con el costo de lo vendido, así que no es un gasto del mes.
-    expensesBills: total((e) => e.type === 'BILL_PAYMENT' && kinds.get(e.payableId ?? '') !== 'SUPPLIER_INVOICE'),
-    discrepancy: entries.filter((e) => e.type === 'DISCREPANCY').reduce((sum, e) => sum + e.amount, 0),
-  };
+  const { detail, expenses } = await profitBetween(db, monthFirstDay(month), monthLastDay(month));
+  return periodFigures(detail.totals, expenses);
 }
 
 /**

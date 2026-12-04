@@ -4,6 +4,7 @@
  */
 import type { AccountKind } from '../sales/constants';
 import type { CashDayStatus, CashEntrySource, CashEntryType } from './constants';
+import type { PeriodExpenses, ProfitDetail } from './profit-detail';
 
 export interface CashAccount {
   id: string;
@@ -97,7 +98,16 @@ export interface DayView {
    */
   refunds: Array<{ saleId: string; code: string; customerName: string | null; amount: number; paidAccountId: string | null }>;
   receivable: { count: number; balance: number };
+  /**
+   * La ganancia del día línea por línea (ventas de este día no anuladas, aunque hayan quedado a crédito) y los gastos registrados
+   * que restan de la utilidad. Con el día abierto, el almuerzo y el descuadre del cierre aún no están (la pantalla los suma).
+   */
+  profit: DayProfit;
   closed: { closedAt: string | null; closedBy: string | null; totalAsset: number; discrepancy: number } | null;
+}
+
+export interface DayProfit extends ProfitDetail {
+  expenses: PeriodExpenses;
 }
 
 export interface MonthFiguresView {

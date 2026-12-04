@@ -54,6 +54,14 @@ export function autoOutByAccount(day: DayView, choices: CloseChoices): Map<strin
   return closingOutByAccount(closingPreview(day, choices).filter((entry) => entry.accountId !== ''));
 }
 
+/** El almuerzo que registrará el cierre según lo marcado (0 con el día cerrado: ya está en sus movimientos). */
+export function pendingLunch(day: DayView, choices: CloseChoices): number {
+  if (day.status === 'CLOSED') return 0;
+  return closingPreview(day, choices)
+    .filter((entry) => entry.type === 'LUNCH')
+    .reduce((sum, entry) => sum + Math.abs(entry.amount), 0);
+}
+
 /** Lo que se oculta de cada cuenta en el cuadre porque se canceló dentro del mismo día. */
 export interface HiddenFlow {
   salesIn: Map<string, number>;

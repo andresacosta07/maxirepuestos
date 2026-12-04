@@ -16,6 +16,11 @@ export const CASH_TOUR: readonly TourStep[] = [
     body: 'Empieza en el primer día pendiente. Verás las ventas, lo cobrado por cuenta y lo que queda por cobrar (el crédito no afecta el cierre).',
   },
   {
+    target: 'cash-profit',
+    title: 'Ganancia del día',
+    body: 'Lo que ganó el día, separado en repuestos del inventario, repuestos de segunda, comprados por fuera y mano de obra del taller. Toca cada tarjeta para ver venta por venta lo cobrado, lo que costó y la ganancia. Al lado, la utilidad del día (con comisiones, gastos, almuerzos y descuadre): es la misma cuenta del cierre de mes.',
+  },
+  {
     target: 'cash-day',
     title: 'Movimientos y cierre automático',
     body: 'Con los botones «+» registras gastos (siempre salen del efectivo), traslados entre cuentas, comisiones (como las de Mercado Libre) y retiros. Si la cuenta no tiene saldo suficiente, no deja sacar la plata. Al cerrar, el sistema descuenta solo el pago al mecánico, el almuerzo y las devoluciones de ventas anuladas.',
