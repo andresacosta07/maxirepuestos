@@ -23,9 +23,11 @@ export interface Suggestion {
   onOrder: number;
   openOrders: OpenOrderRef[];
   suggestedQuantity: number;
-  /** true cuando lo ya pedido alcanza para llegar al objetivo. */
+  /** true cuando ya está en un pedido abierto (2026-12-09: lo pedido sale de «Por pedir» aunque no llegue al objetivo). */
   covered: boolean;
   costGross: number | null;
+  /** Costo con IVA: el valor estimado de la factura de un pedido de contado. */
+  costWithIva: number | null;
   /** La última venta o salida manual (no anulada) de los últimos RECENT_DEMAND_DAYS días; null = no tuvo. */
   lastConsumedAt: string | null;
   /** true = se acabó o bajó por ventas recientes (va marcado); false = agotado de antes, mercancía quieta (va sin marcar). */
@@ -52,6 +54,8 @@ export interface OrderSummary {
   lineCount: number;
   unitsOrdered: number;
   unitsReceived: number;
+  /** Lo que el proveedor debe devolver de un pedido pagado de contado (0 = nada). */
+  supplierOwes: number;
 }
 
 export interface OrderLine {
@@ -89,4 +93,13 @@ export interface OrderDetail {
   cancelledAt: string | null;
   lines: OrderLine[];
   totals: { units: number; received: number; estimatedCost: number };
+  /** La factura de un pedido DE CONTADO (null = pedido normal, a crédito). */
+  prepaid: {
+    payableId: string;
+    amount: number;
+    paid: number;
+    status: string;
+    /** Lo que el proveedor debe devolver ya (lo que no llegará). */
+    owed: number;
+  } | null;
 }

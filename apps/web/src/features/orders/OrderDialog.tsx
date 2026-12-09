@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { OPEN_ORDER_STATUSES, formatCop } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, formatCop, supplierOwes } from '@maxi/shared';
 import { PartName } from '../../components/PartName';
 import { Dialog } from '../../components/Dialog';
 import { Tabs } from '../../components/Tabs';
@@ -256,6 +256,7 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
         </div>
       </dl>
       {order.notes && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">{order.notes}</p>}
+      {order.prepaid && <PrepaidNote order={order} prepaid={order.prepaid} />}
 
       <Tabs tabs={ORDER_TABS} active={tab} onChange={(id) => setTab(id as OrderTab)} label="Secciones del pedido" idPrefix="order" />
 
@@ -285,7 +286,42 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
           }}
         />
       )}
-      {dialog === 'cancel' && <CancelOrderDialog id={order.id} code={order.code} supplierName={order.supplier.name} onClose={() => setDialog(null)} />}
+      {dialog === 'cancel' && (
+        <CancelOrderDialog
+          id={order.id}
+          code={order.code}
+          supplierName={order.supplier.name}
+          prepaid={
+            order.prepaid && {
+              unpaid: order.prepaid.paid === 0,
+              anyReceived: order.totals.received > 0,
+              // Lo que el proveedor debería devolver si se cancela ahora (todo lo pendiente ya no llegaría).
+              owedIfCancelled: supplierOwes({ amount: order.prepaid.amount, paid: order.prepaid.paid, cancelled: true, lines: order.lines }),
+            }
+          }
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** La factura de un pedido DE CONTADO y, si algo no llegará, lo que el proveedor debe devolver (sin movimientos automáticos). */
+function PrepaidNote({ order, prepaid }: { order: OrderDetail; prepaid: NonNullable<OrderDetail['prepaid']> }) {
+  const state = prepaid.status === 'PAID' ? 'pagada' : prepaid.paid > 0 ? `con abonos por ${formatCop(prepaid.paid)}` : 'por pagar';
+  return (
+    <div className="space-y-2">
+      <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm">
+        <strong>Pedido de contado.</strong> Factura de {formatCop(prepaid.amount)}, {state}. La ves en Cuentas por pagar.
+      </p>
+      {prepaid.owed > 0 && (
+        <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+          <strong>
+            {order.supplier.name} te debe devolver {formatCop(prepaid.owed)}
+          </strong>{' '}
+          por lo que se pagó y no llegará. La plata no se mueve sola: regístrala en Cierre de caja cuando te la devuelva.
+        </p>
+      )}
     </div>
   );
 }

@@ -4,12 +4,13 @@ import { CheckIcon, ChevronIcon, ClipboardIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
 import { dash, formatInt } from '../../lib/format';
 import { useCatalogs, useSuggestions } from '../../lib/queries';
-import type { Named, OrderDetail, Suggestion } from '../../lib/types';
+import type { OrderDetail, Suggestion } from '../../lib/types';
 import { PartName } from '../../components/PartName';
 import { StockBadge } from '../inventory/StockBadge';
 import { activeFilterCount } from '../../lib/filters';
 import { lastExitLabel, splitByDemand } from './demand';
 import { DraftOrderDialog, type OrderDraft } from './DraftOrderDialog';
+import { NewOrderDialog } from './NewOrderDialog';
 import { OrderDialog } from './OrderDialog';
 import { SuggestionFilterBar } from './SuggestionFilterBar';
 import { EMPTY_SUGGESTION_FILTERS, NO_SUPPLIER_FILTER, distinctSorted, suggestionMatches, type SuggestionFilters } from './suggestionFilters';
@@ -49,11 +50,12 @@ export function SuggestionsTab() {
   const [movedTo, setMovedTo] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<OrderDraft | null>(null);
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  const [choosingSupplier, setChoosingSupplier] = useState(false);
 
   const suggestions = useSuggestions(includeShortfall);
   const catalogs = useCatalogs();
   const toast = useToast();
-  const suppliers: Named[] = catalogs.data?.suppliers.filter((s) => s.isActive) ?? [];
+  const suppliers = catalogs.data?.suppliers.filter((s) => s.isActive) ?? [];
 
   // Búsqueda y filtros (2026-12-02): solo esconden filas; lo marcado que queda oculto sigue marcado y entra al pedido.
   const [filters, setFilters] = useState<SuggestionFilters>(EMPTY_SUGGESTION_FILTERS);
@@ -139,6 +141,8 @@ export function SuggestionsTab() {
       .filter((r) => isPicked(r.item) && validQuantity(r.item))
       .map((r) => ({
         productId: r.item.productId,
+        sku: r.item.sku,
+        unitCost: r.item.costWithIva,
         brand: r.item.brand,
         ref: r.item.ref,
         category: r.item.category,
@@ -146,7 +150,7 @@ export function SuggestionsTab() {
         quantity: parsedQuantity(r.item),
       }));
     if (!supplierId || lines.length === 0) return;
-    setDraft({ supplierId, supplierName, lines });
+    setDraft({ supplierId, supplierName, supplierPrepaid: suppliers.find((x) => x.id === supplierId)?.prepaid ?? false, lines });
   }
 
   function saved(order: OrderDetail) {
@@ -180,7 +184,6 @@ export function SuggestionsTab() {
             {lastExitLabel(item.lastConsumedAt)}
           </span>
         )}
-        {item.covered && <span className="mt-1 block text-xs text-muted">Lo ya pedido cubre el objetivo.</span>}
       </td>
       <td className="tabular px-2 py-3 text-right">
         {formatInt(item.stockOnHand)} <span className="text-xs text-muted">/ obj. {formatInt(item.targetStock)}</span>
@@ -202,27 +205,34 @@ export function SuggestionsTab() {
         />
       </td>
       <td className="px-2 py-3">
-        <label className="sr-only" htmlFor={`s-${item.productId}`}>
-          Proveedor de {item.brand} {item.ref}
-        </label>
-        <select
-          id={`s-${item.productId}`}
-          className="input !min-h-9 w-auto min-w-36"
-          value={supplierId}
-          onChange={(e) => {
-            const target = e.target.value;
-            setMovedTo((m) => ({ ...m, [item.productId]: target }));
-            // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
-            if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
-          }}
-        >
-          <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
-          {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        {/* Cada producto es de UN proveedor (2026-12-09): solo los que no tienen proveedor se pueden pedir a otro. */}
+        {!withoutSupplier.has(item.productId) ? (
+          <span className="whitespace-nowrap text-muted">{suppliers.find((x) => x.id === supplierId)?.name ?? '—'}</span>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor={`s-${item.productId}`}>
+              Proveedor de {item.brand} {item.ref}
+            </label>
+            <select
+              id={`s-${item.productId}`}
+              className="input !min-h-9 w-auto min-w-36"
+              value={supplierId}
+              onChange={(e) => {
+                const target = e.target.value;
+                setMovedTo((m) => ({ ...m, [item.productId]: target }));
+                // Choosing a supplier means "I want to order it": it arrives marked in that supplier's group.
+                if (target !== NO_SUPPLIER) setPicked((p) => ({ ...p, [item.productId]: true }));
+              }}
+            >
+              <option value={NO_SUPPLIER}>Sin proveedor (asignar después)</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </td>
     </tr>
   );
@@ -237,12 +247,17 @@ export function SuggestionsTab() {
 
   return (
     <div className="space-y-5">
-      <p className="max-w-3xl text-sm text-muted">
-        Los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. Van marcados los que se acabaron{' '}
-        <strong className="text-text">por ventas recientes</strong> (últimos {RECENT_DEMAND_DAYS} días); los{' '}
-        <strong className="text-text">agotados de antes</strong> (mercancía quieta) van aparte y sin marcar. Revisa las cantidades y toca «Revisar y crear
-        pedido»: solo se guarda cuando lo confirmes.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-3xl text-sm text-muted">
+          Los productos <strong className="text-text">agotados o con stock bajo</strong>, agrupados por proveedor. Van marcados los que se acabaron{' '}
+          <strong className="text-text">por ventas recientes</strong> (últimos {RECENT_DEMAND_DAYS} días); los{' '}
+          <strong className="text-text">agotados de antes</strong> (mercancía quieta) van aparte y sin marcar. Revisa las cantidades y toca «Revisar y crear
+          pedido»: solo se guarda cuando lo confirmes. Para pedir cualquier otro producto, usa <strong className="text-text">+ Nuevo pedido</strong>.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={() => setChoosingSupplier(true)} data-tour="orders-new">
+          + Nuevo pedido
+        </button>
+      </div>
 
       <SuggestionFilterBar
         filters={filters}
@@ -448,6 +463,19 @@ export function SuggestionsTab() {
         );
       })}
 
+      {choosingSupplier && (
+        <NewOrderDialog
+          suppliers={suppliers}
+          onClose={() => setChoosingSupplier(false)}
+          onChoose={(supplier) => {
+            setChoosingSupplier(false);
+            // Si ese proveedor tiene productos marcados en «Por pedir», el pedido arranca con ellos.
+            const rows = groups.find(([id]) => id === supplier.id)?.[1] ?? [];
+            if (rows.some((r) => isPicked(r.item) && validQuantity(r.item))) review(supplier.id, supplier.name, rows);
+            else setDraft({ supplierId: supplier.id, supplierName: supplier.name, supplierPrepaid: supplier.prepaid, lines: [] });
+          }}
+        />
+      )}
       {draft && <DraftOrderDialog draft={draft} onClose={() => setDraft(null)} onSaved={saved} />}
       {openOrderId && <OrderDialog orderId={openOrderId} onClose={() => setOpenOrderId(null)} />}
     </div>

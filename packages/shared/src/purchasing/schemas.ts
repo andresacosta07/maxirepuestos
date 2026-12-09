@@ -18,6 +18,28 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 export const OPEN_ORDER_STATUSES = ['ORDERED', 'PARTIAL'] as const satisfies readonly OrderStatus[];
 
 const unique = (values: string[]) => new Set(values).size === values.length;
+const emptyToUndefined = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
+
+/**
+ * Pedido DE CONTADO (2026-12-09, decisión del usuario): el proveedor no da crédito y se le paga al hacer el pedido, antes de que
+ * llegue la mercancía. Con esto se crea, en la misma transacción, la factura del pedido con su valor REAL (amount) y, si se indica
+ * `payFromAccountId`, se paga de una vez desde esa cuenta (sin saldo no sale plata; con la caja de hoy cerrada no se paga).
+ */
+export const orderPrepaymentSchema = z
+  .object({
+    amount: z.number().int('Usa pesos enteros, sin decimales').min(1, 'Escribe el valor de la factura').max(1_000_000_000, 'El valor es demasiado grande'),
+    invoiceDate: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (AAAA-MM-DD)')
+        .optional(),
+    ),
+    reference: z.preprocess(emptyToUndefined, z.string().trim().max(60).optional()),
+    payFromAccountId: z.preprocess(emptyToUndefined, id.optional()),
+  })
+  .strict();
+export type OrderPrepaymentInput = z.infer<typeof orderPrepaymentSchema>;
 
 export const purchaseOrderCreateSchema = z
   .object({
@@ -27,6 +49,7 @@ export const purchaseOrderCreateSchema = z
       .array(z.object({ productId: id, quantity }).strict())
       .min(1, 'Agrega al menos un producto')
       .max(300),
+    prepayment: orderPrepaymentSchema.optional(),
   })
   .strict()
   .refine((v) => unique(v.lines.map((l) => l.productId)), { path: ['lines'], message: 'Hay productos repetidos en el pedido' });

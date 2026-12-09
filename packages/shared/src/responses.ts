@@ -18,6 +18,8 @@ export interface Supplier extends Named {
   email: string | null;
   phone: string | null;
   contactName: string | null;
+  /** Proveedor de contado: no da crédito, sus pedidos se pagan al hacerlos. */
+  prepaid: boolean;
 }
 
 /** Una página de una lista paginada en el servidor. */

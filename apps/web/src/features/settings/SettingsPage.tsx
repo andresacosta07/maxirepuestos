@@ -91,7 +91,7 @@ export function SettingsPage() {
     isActive: s.isActive,
     detail:
       s.email && s.phone && s.contactName ? (
-        `${s.contactName} · ${s.phone} · ${s.email}`
+        `${s.prepaid ? 'De contado · ' : ''}${s.contactName} · ${s.phone} · ${s.email}`
       ) : (
         <span className="font-semibold text-warn">Faltan datos de contacto: edítalo para completarlos</span>
       ),

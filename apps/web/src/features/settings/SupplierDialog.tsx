@@ -28,12 +28,14 @@ export function SupplierDialog({ supplier, onClose }: Props) {
     phone: supplier?.phone ?? '',
     contactName: supplier?.contactName ?? '',
   });
+  // De contado (2026-12-09): el proveedor no da crédito; sus pedidos se pagan al hacerlos.
+  const [prepaid, setPrepaid] = useState(supplier?.prepaid ?? false);
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const { create, update } = useCatalogAction();
   const toast = useToast();
   const mutation = supplier ? update : create;
 
-  const parsed = supplierCreateSchema.safeParse(values);
+  const parsed = supplierCreateSchema.safeParse({ ...values, prepaid });
   const errors: Partial<Record<FieldName, string>> = {};
   if (!parsed.success) for (const issue of parsed.error.issues) errors[issue.path[0] as FieldName] ??= issue.message;
   const shownError = (key: FieldName): string | undefined => (touched[key] ? errors[key] : undefined);
@@ -99,6 +101,13 @@ export function SupplierDialog({ supplier, onClose }: Props) {
             </div>
           );
         })}
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface-2/50 px-3 py-3">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--color-primary)]" checked={prepaid} onChange={(e) => setPrepaid(e.target.checked)} />
+          <span className="text-sm">
+            <span className="block font-semibold">Se paga de contado (no nos da crédito)</span>
+            <span className="block text-muted">Al hacerle un pedido se registra su factura y se puede pagar de una vez, antes de que llegue la mercancía.</span>
+          </span>
+        </label>
         {mutation.isError && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
             {mutation.error.message}

@@ -378,8 +378,13 @@ export const useOrder = (id: string | null) =>
 export function useCreateOrder() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { supplierId: string; lines: Array<{ productId: string; quantity: number }>; notes?: string }) =>
-      api.postJson<OrderDetail>('/purchase-orders', input),
+    mutationFn: (input: {
+      supplierId: string;
+      lines: Array<{ productId: string; quantity: number }>;
+      notes?: string;
+      /** Pedido de contado: la factura nace con el pedido y, con cuenta, se paga ya. */
+      prepayment?: { amount: number; invoiceDate?: string; reference?: string; payFromAccountId?: string };
+    }) => api.postJson<OrderDetail>('/purchase-orders', input),
     onSuccess: () => refreshBusinessData(client),
   });
 }

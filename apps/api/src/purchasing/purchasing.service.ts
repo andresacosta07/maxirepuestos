@@ -4,10 +4,13 @@ import {
   OPEN_ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   formatOrderCode,
+  isPrepaidBill,
   lastConsumption,
+  prepaidBillDescription,
   recentDemandSince,
   stockStatus,
   suggestedOrderQuantity,
+  supplierOwes,
   type OrderDetail,
   type OrderLine,
   type OrderListQuery,
@@ -23,10 +26,12 @@ import {
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
+import { today } from '../cash/cash-rules';
 import { guarded } from '../common/prisma-errors';
 import { productRefs } from '../inventory/product-helpers';
 import { PRODUCT_SELECT, serializeProduct, type ProductRow } from '../inventory/product-serializer';
 import { StockService } from '../inventory/stock.service';
+import { recordBillPayment } from '../payables/bill-payment';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildOrderXlsx, orderFilename } from './order-xlsx';
 import { refreshOrderStatus } from './receipt';
@@ -42,7 +47,7 @@ const ORDER_SELECT = {
   createdAt: true,
   receivedAt: true,
   cancelledAt: true,
-  supplier: { select: { id: true, name: true, email: true, phone: true, contactName: true } },
+  supplier: { select: { id: true, name: true, email: true, phone: true, contactName: true, prepaid: true } },
   user: { select: { name: true } },
   lines: {
     orderBy: { product: { manufacturerRef: 'asc' } },
@@ -73,7 +78,29 @@ const ORDER_SELECT = {
 
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
-function serializeOrder(row: OrderRow): OrderDetail {
+/** La factura de contado de un pedido (la más reciente no anulada), como la necesita el pedido. */
+interface PrepaidBillRow {
+  id: string;
+  amount: number;
+  paidTotal: number;
+  status: string;
+}
+
+const PREPAID_BILL_SELECT = { id: true, purchaseOrderId: true, description: true, amount: true, paidTotal: true, status: true } as const;
+
+/** Las facturas DE CONTADO (no anuladas) de varios pedidos, por pedido. */
+async function prepaidBillsOf(db: Tx | PrismaService, orderIds: readonly string[]): Promise<Map<string, PrepaidBillRow>> {
+  const rows = await db.payable.findMany({
+    where: { purchaseOrderId: { in: [...orderIds] }, status: { not: 'VOID' } },
+    orderBy: { createdAt: 'asc' },
+    select: PREPAID_BILL_SELECT,
+  });
+  const result = new Map<string, PrepaidBillRow>();
+  for (const row of rows) if (row.purchaseOrderId && isPrepaidBill(row.description)) result.set(row.purchaseOrderId, row);
+  return result;
+}
+
+function serializeOrder(row: OrderRow, bill: PrepaidBillRow | undefined): OrderDetail {
   const lines = row.lines.map((l): OrderLine => {
     const p = l.product;
     return {
@@ -114,6 +141,15 @@ function serializeOrder(row: OrderRow): OrderDetail {
       received: lines.reduce((s, l) => s + l.quantityReceived, 0),
       estimatedCost: lines.reduce((s, l) => s + (l.unitCost ?? 0) * l.quantityOrdered, 0),
     },
+    prepaid: bill
+      ? {
+          payableId: bill.id,
+          amount: bill.amount,
+          paid: bill.paidTotal,
+          status: bill.status,
+          owed: supplierOwes({ amount: bill.amount, paid: bill.paidTotal, cancelled: row.status === 'CANCELLED', lines }),
+        }
+      : null,
   };
 }
 
@@ -137,8 +173,10 @@ function toSuggestion(row: ProductRow, lastConsumedAt: Date | undefined): Sugges
     onOrder: p.onOrder,
     openOrders: p.openOrders,
     suggestedQuantity,
-    covered: suggestedQuantity === 0,
+    // Lo que ya está en un pedido abierto sale de «Por pedir» (2026-12-09, decisión del usuario), aunque no llegue al objetivo.
+    covered: p.onOrder > 0,
     costGross: p.costGross,
+    costWithIva: p.costWithIva,
     lastConsumedAt: lastConsumedAt?.toISOString() ?? null,
     recentDemand: lastConsumedAt !== undefined,
   };
@@ -220,9 +258,14 @@ export class PurchasingService {
 
           const products = await tx.product.findMany({
             where: { id: { in: input.lines.map((l) => l.productId) }, isActive: true },
-            select: { id: true, costGross: true },
+            select: { id: true, costGross: true, supplierId: true },
           });
           if (products.length !== input.lines.length) throw new UnprocessableEntityException('Algún producto no existe o está inactivo');
+          // Cada producto es de UN proveedor (la identidad incluye al proveedor): no se pide a otro. Los que no tienen proveedor sí
+          // se pueden pedir a cualquiera («Pedir a» en «Por pedir»).
+          if (products.some((p) => p.supplierId !== null && p.supplierId !== input.supplierId)) {
+            throw new UnprocessableEntityException('Algún producto es de otro proveedor: pídelo en el pedido de su proveedor');
+          }
           const costById = new Map(products.map((p) => [p.id, p.costGross]));
 
           const last = await tx.purchaseOrder.aggregate({ _max: { number: true } });
@@ -251,10 +294,95 @@ export class PurchasingService {
             },
             tx,
           );
+          if (input.prepayment)
+            await this.recordPrepayment(tx, { orderId: order.id, number: order.number, supplierId: input.supplierId }, input.prepayment, userId, ip);
           return this.read(tx, order.id);
         }),
       'Se creó otro pedido al mismo tiempo. Intenta de nuevo.',
     );
+  }
+
+  /**
+   * Pedido DE CONTADO: la factura del pedido nace con él, con el valor REAL de la factura del proveedor, y si se indica la cuenta se
+   * paga de una vez (saldada). Al recibir no se crea otra factura (recordReceiptDebt respeta la que ya existe).
+   */
+  private async recordPrepayment(
+    tx: Tx,
+    order: { orderId: string; number: number; supplierId: string },
+    prepayment: NonNullable<PurchaseOrderCreateInput['prepayment']>,
+    userId: string,
+    ip?: string,
+  ): Promise<void> {
+    if (prepayment.invoiceDate && prepayment.invoiceDate > today()) throw new UnprocessableEntityException('La fecha de la factura no puede ser futura');
+    const code = formatOrderCode(order.number);
+    const description = prepaidBillDescription(code);
+    const bill = await tx.payable.create({
+      data: {
+        kind: 'SUPPLIER_INVOICE',
+        description,
+        reference: prepayment.reference,
+        supplierId: order.supplierId,
+        purchaseOrderId: order.orderId,
+        amount: prepayment.amount,
+        invoiceDate: prepayment.invoiceDate,
+        status: 'OPEN',
+        createdById: userId,
+      },
+      select: { id: true },
+    });
+    await this.audit.log(
+      {
+        entity: 'Payable',
+        entityId: bill.id,
+        action: 'CREATE',
+        userId,
+        ip,
+        changes: { kind: 'SUPPLIER_INVOICE', amount: prepayment.amount, description, purchaseOrderId: order.orderId, prepaid: true },
+      },
+      tx,
+    );
+    if (!prepayment.payFromAccountId) return;
+
+    const day = today();
+    const { entryId } = await recordBillPayment(tx, {
+      payableId: bill.id,
+      accountId: prepayment.payFromAccountId,
+      amount: prepayment.amount,
+      day,
+      note: `Pago de ${description}`,
+      userId,
+    });
+    await tx.payable.update({ where: { id: bill.id }, data: { paidTotal: prepayment.amount, status: 'PAID' } });
+    await this.audit.log(
+      {
+        entity: 'Payable',
+        entityId: bill.id,
+        action: 'PAYMENT',
+        userId,
+        ip,
+        changes: { entryId, amount: prepayment.amount, accountId: prepayment.payFromAccountId, day, settled: true, balanceAfter: 0 },
+      },
+      tx,
+    );
+  }
+
+  /**
+   * Un pedido que termina CANCELADO sin que llegara nada no le debe nada al proveedor: su factura SIN pagos se anula sola. Una factura
+   * con pagos no se toca: el pedido muestra lo que el proveedor debe devolver (decisión del usuario 2026-12-09, sin movimientos
+   * automáticos de plata).
+   */
+  private async voidUnpaidBillsOfEmptyOrder(tx: Tx, orderId: string, userId: string, ip?: string): Promise<void> {
+    const order = await tx.purchaseOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { number: true, status: true, lines: { select: { quantityReceived: true } } },
+    });
+    if (order.status !== 'CANCELLED' || order.lines.some((l) => l.quantityReceived > 0)) return;
+    const bills = await tx.payable.findMany({ where: { purchaseOrderId: orderId, status: 'OPEN', paidTotal: 0 }, select: { id: true } });
+    const reason = `Pedido ${formatOrderCode(order.number)} cancelado: no llegó nada`;
+    for (const bill of bills) {
+      await tx.payable.update({ where: { id: bill.id }, data: { status: 'VOID', voidedAt: new Date(), voidReason: reason } });
+      await this.audit.log({ entity: 'Payable', entityId: bill.id, action: 'VOID', userId, ip, changes: { reason, automatic: true } }, tx);
+    }
   }
 
   async list(query: OrderListQuery): Promise<Page<OrderSummary>> {
@@ -275,11 +403,19 @@ export class PurchasingService {
           status: true,
           createdAt: true,
           supplier: { select: { id: true, name: true } },
-          lines: { select: { quantityOrdered: true, quantityReceived: true } },
+          lines: { select: { quantityOrdered: true, quantityReceived: true, isClosed: true, unitCost: true } },
         },
       }),
       this.prisma.purchaseOrder.count({ where }),
     ]);
+    const bills = await prepaidBillsOf(
+      this.prisma,
+      rows.map((r) => r.id),
+    );
+    const owedOf = (r: (typeof rows)[number]) => {
+      const bill = bills.get(r.id);
+      return bill ? supplierOwes({ amount: bill.amount, paid: bill.paidTotal, cancelled: r.status === 'CANCELLED', lines: r.lines }) : 0;
+    };
     return {
       items: rows.map((r) => ({
         id: r.id,
@@ -291,6 +427,7 @@ export class PurchasingService {
         lineCount: r.lines.length,
         unitsOrdered: r.lines.reduce((s, l) => s + l.quantityOrdered, 0),
         unitsReceived: r.lines.reduce((s, l) => s + l.quantityReceived, 0),
+        supplierOwes: owedOf(r),
       })),
       total,
       page: query.page,
@@ -358,6 +495,7 @@ export class PurchasingService {
           await receiveGoods(tx, { productId: item.productId, quantity: item.quantity, userId, onlyOrderId: id });
         }
         await refreshOrderStatus(tx, id);
+        await this.voidUnpaidBillsOfEmptyOrder(tx, id, userId, ip);
 
         await this.audit.log(
           { entity: 'PurchaseOrder', entityId: id, action: 'RECEIVE', userId, ip, changes: { lines: input.lines, extraLines: input.extraLines } },
@@ -380,6 +518,7 @@ export class PurchasingService {
         }
         await tx.purchaseOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() } });
         await this.audit.log({ entity: 'PurchaseOrder', entityId: id, action: 'CANCEL', userId, ip, changes: { code: formatOrderCode(order.number) } }, tx);
+        await this.voidUnpaidBillsOfEmptyOrder(tx, id, userId, ip);
         return this.read(tx, id);
       }),
     );
@@ -414,6 +553,7 @@ export class PurchasingService {
   private async read(db: Tx | PrismaService, id: string): Promise<OrderDetail> {
     const row = await db.purchaseOrder.findUnique({ where: { id }, select: ORDER_SELECT });
     if (!row) throw new NotFoundException('Pedido no encontrado');
-    return serializeOrder(row);
+    const bills = await prepaidBillsOf(db, [id]);
+    return serializeOrder(row, bills.get(id));
   }
 }

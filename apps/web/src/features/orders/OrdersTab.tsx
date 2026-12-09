@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { OPEN_ORDER_STATUSES } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, formatCop } from '@maxi/shared';
 import { ClipboardIcon } from '../../components/Icons';
 import { Pager } from '../../components/Pager';
 import { formatDateTime, formatInt } from '../../lib/format';
@@ -83,6 +83,14 @@ export function OrdersTab() {
                   </td>
                   <td className="px-4 py-3">
                     <OrderStatusBadge status={o.status} />
+                    {o.supplierOwes > 0 && (
+                      <span
+                        className="mt-1 block text-xs font-semibold text-warn"
+                        title="Pedido pagado de contado: lo que no llegó lo debe devolver el proveedor"
+                      >
+                        Te debe devolver {formatCop(o.supplierOwes)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">

@@ -125,6 +125,8 @@ model Supplier {
   email       String?
   phone       String?
   contactName String? // the representative
+  /// Proveedor de contado: no da crédito, sus pedidos se pagan al hacerlos (2026-12-09).
+  prepaid     Boolean  @default(false)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

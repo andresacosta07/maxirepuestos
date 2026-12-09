@@ -1,3 +1,4 @@
+import { formatCop } from '@maxi/shared';
 import { PartName } from '../../components/PartName';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
@@ -9,12 +10,14 @@ interface CancelProps {
   id: string;
   code: string;
   supplierName: string;
+  /** Pedido de contado: qué pasa con su factura al cancelar. */
+  prepaid?: { unpaid: boolean; anyReceived: boolean; owedIfCancelled: number } | null;
   onClose: () => void;
   onDone?: () => void;
 }
 
 /** Confirmation before cancelling: what is still to arrive goes back to "Por pedir" (low stock). */
-export function CancelOrderDialog({ id, code, supplierName, onClose, onDone }: CancelProps) {
+export function CancelOrderDialog({ id, code, supplierName, prepaid, onClose, onDone }: CancelProps) {
   const cancel = useCancelOrder();
   const toast = useToast();
 
@@ -47,6 +50,12 @@ export function CancelOrderDialog({ id, code, supplierName, onClose, onDone }: C
           Los productos que faltaban por llegar dejan de estar «Pedido realizado» y vuelven a aparecer en «Por pedir» con su estado de stock (agotado o stock
           bajo).
         </li>
+        {prepaid?.unpaid && !prepaid.anyReceived && <li>Su factura de contado no tiene pagos: se anula sola.</li>}
+        {prepaid && prepaid.owedIfCancelled > 0 && (
+          <li className="font-semibold text-warn">
+            Ya se le pagó: {supplierName} te deberá devolver {formatCop(prepaid.owedIfCancelled)}. La plata no se mueve sola; regístrala cuando te la devuelva.
+          </li>
+        )}
         <li>Esta acción no se puede deshacer.</li>
       </ul>
     </ConfirmDialog>

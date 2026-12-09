@@ -22,11 +22,12 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { ActorService } from '../auth/actor.service';
 import { assertEditableDay, today } from '../cash/cash-rules';
-import { assertFunds, balancesAtStartOf, readSettings } from '../cash/cash-ledger';
+import { balancesAtStartOf, readSettings } from '../cash/cash-ledger';
 import { endOfDay, startOfDay } from '../common/day-range';
 import { guarded } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { withoutEstimateMark } from '../purchasing/receipt-debt';
+import { recordBillPayment } from './bill-payment';
 import { RecurringBillsService } from './recurring-bills.service';
 
 /** La fecha de la factura de un proveedor no puede ser futura. */
@@ -264,11 +265,15 @@ export class PayablesService {
             );
           }
 
-          const account = await tx.paymentAccount.findFirst({ where: { id: input.accountId, isActive: true }, select: { id: true } });
-          if (!account) throw new UnprocessableEntityException('La cuenta no existe o está desactivada');
           const day = input.day ?? today();
-          const openingDate = await assertEditableDay(tx, await readSettings(tx), day);
-          await assertFunds(tx, openingDate, day, new Map([[account.id, input.amount]]));
+          const entry = await recordBillPayment(tx, {
+            payableId: id,
+            accountId: input.accountId,
+            amount: input.amount,
+            day,
+            note: input.note ?? `Pago de ${row.description}`,
+            userId,
+          });
 
           const paidTotal = row.paidTotal + input.amount;
           // Saldar: el valor real de la factura es lo pagado (el estimado queda en la auditoría).
@@ -283,19 +288,6 @@ export class PayablesService {
             },
           });
           if (updated.count !== 1) throw new ConflictException('La factura cambió mientras se registraba el pago. Intenta de nuevo.');
-          const entry = await tx.cashEntry.create({
-            data: {
-              day,
-              type: 'BILL_PAYMENT',
-              accountId: account.id,
-              amount: -input.amount,
-              note: input.note ?? `Pago de ${row.description}`,
-              source: 'MANUAL',
-              payableId: id,
-              createdById: userId,
-            },
-            select: { id: true },
-          });
           await this.audit.log(
             {
               entity: 'Payable',
@@ -304,9 +296,9 @@ export class PayablesService {
               userId,
               ip,
               changes: {
-                entryId: entry.id,
+                entryId: entry.entryId,
                 amount: input.amount,
-                accountId: account.id,
+                accountId: input.accountId,
                 day,
                 settled: input.settle === true,
                 ...(input.settle && { estimatedAmount: row.amount, finalAmount }),

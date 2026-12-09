@@ -254,7 +254,7 @@ describe('pedidos a proveedores', () => {
 
     it('no acepta una línea de otro pedido', async () => {
       const a = await lowProduct();
-      const b = await lowProduct();
+      const b = await lowProduct(app.ids.otherSupplier);
       const orderA = await createOrder(app.ids.supplier, [{ productId: a.id, quantity: 1 }]);
       const orderB = await createOrder(app.ids.otherSupplier, [{ productId: b.id, quantity: 1 }]);
       assert.equal((await receive(orderA, { lines: [{ lineId: orderB.lines[0]!.id, quantity: 1 }] })).status, 422);
@@ -279,7 +279,7 @@ describe('pedidos a proveedores', () => {
       const product = await lowProduct();
       const first = await createOrder(app.ids.supplier, [{ productId: product.id, quantity: 2 }]);
       await tick(10);
-      const second = await createOrder(app.ids.otherSupplier, [{ productId: product.id, quantity: 2 }]);
+      const second = await createOrder(app.ids.supplier, [{ productId: product.id, quantity: 2 }]);
       await move(app, product.id, 'IN', 3);
       assert.equal((await app.request<OrderBody>('GET', `/purchase-orders/${first.id}`)).body.status, 'RECEIVED');
       assert.equal((await app.request<OrderBody>('GET', `/purchase-orders/${second.id}`)).body.status, 'PARTIAL');

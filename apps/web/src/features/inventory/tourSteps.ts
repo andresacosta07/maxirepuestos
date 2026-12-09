@@ -108,7 +108,7 @@ export const HISTORY_TOUR: readonly TourStep[] = [
 export const ORDERS_TOUR: readonly TourStep[] = [
   {
     title: 'Pedidos a proveedores',
-    body: 'Esta pantalla te ayuda a reponer lo que se agotó: arma un pedido por proveedor, envíale la solicitud por WhatsApp o correo y, cuando llegue la mercancía, el sistema lo detecta. Te lo explico en 5 pasos.',
+    body: 'Esta pantalla te ayuda a reponer lo que se agotó: arma un pedido por proveedor, envíale la solicitud por WhatsApp o correo y, cuando llegue la mercancía, el sistema lo detecta. Te lo explico paso a paso.',
   },
   {
     target: 'orders-tabs',
@@ -123,7 +123,12 @@ export const ORDERS_TOUR: readonly TourStep[] = [
   {
     target: 'orders-create',
     title: 'Revisa y crea el pedido',
-    body: 'Primero ves cómo queda el pedido y puedes arrepentirte: no se guarda nada hasta que confirmes. Al confirmar, el pedido pasa a «Pedidos realizados» y puedes enviarlo por WhatsApp, correo o impreso.',
+    body: 'Primero ves cómo queda el pedido y puedes arrepentirte: no se guarda nada hasta que confirmes. Ahí puedes cambiar cantidades, quitar productos o agregar otros del mismo proveedor y, si es de contado, escribir el valor real de la factura y pagarla de una vez. Al confirmar, el pedido pasa a «Pedidos realizados» y puedes enviarlo por WhatsApp, correo o impreso.',
+  },
+  {
+    target: 'orders-new',
+    title: 'Pedir cualquier producto',
+    body: '¿Necesitas algo que no está en la lista (por ejemplo, para completar el mínimo de un pedido)? Toca «+ Nuevo pedido», elige el proveedor y busca sus productos. Lo que ya está pedido sale de esta lista.',
   },
   {
     target: 'orders-tabs',

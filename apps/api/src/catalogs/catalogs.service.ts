@@ -24,12 +24,12 @@ type Patch = ReturnType<typeof catalogUpdateSchema.parse>;
 const DUPLICATE = 'Ya existe un registro con ese nombre';
 const NOT_FOUND = 'Registro no encontrado';
 const NAMED_SELECT = { id: true, name: true, isActive: true } as const;
-const SUPPLIER_SELECT = { id: true, name: true, email: true, phone: true, contactName: true, isActive: true } as const;
+const SUPPLIER_SELECT = { id: true, name: true, email: true, phone: true, contactName: true, prepaid: true, isActive: true } as const;
 const CATEGORY_SELECT = { id: true, name: true, skuPrefix: true, requiresPosition: true, requiresSide: true, isActive: true } as const;
 const LOCATION_SELECT = { id: true, code: true, description: true, isActive: true } as const;
 
 /** The fields of a patch that only make sense for some lists. */
-const SUPPLIER_FIELDS = ['email', 'phone', 'contactName'] as const;
+const SUPPLIER_FIELDS = ['email', 'phone', 'contactName', 'prepaid'] as const;
 const CATEGORY_FIELDS = ['requiresPosition', 'requiresSide'] as const;
 
 @Injectable()
@@ -99,8 +99,8 @@ export class CatalogsService {
       return tx.location.create({ data: { code, codeKey: normalizeKey(code), description }, select: LOCATION_SELECT });
     }
     if (kind === 'suppliers') {
-      const { name, email, phone, contactName } = parseWith(supplierCreateSchema, body);
-      return tx.supplier.create({ data: { name, nameKey: normalizeKey(name), email, phone, contactName }, select: SUPPLIER_SELECT });
+      const { name, email, phone, contactName, prepaid } = parseWith(supplierCreateSchema, body);
+      return tx.supplier.create({ data: { name, nameKey: normalizeKey(name), email, phone, contactName, prepaid }, select: SUPPLIER_SELECT });
     }
     const { name } = parseWith(nameCreateSchema, body);
     const data = { name, nameKey: normalizeKey(name) };
@@ -134,7 +134,7 @@ export class CatalogsService {
     const data = {
       ...(name !== undefined && { name, nameKey: normalizeKey(name) }),
       ...(input.isActive !== undefined && { isActive: input.isActive }),
-      ...(kind === 'suppliers' && { email: input.email, phone: input.phone, contactName: input.contactName }),
+      ...(kind === 'suppliers' && { email: input.email, phone: input.phone, contactName: input.contactName, prepaid: input.prepaid }),
       ...(kind === 'categories' && { requiresPosition: input.requiresPosition, requiresSide: input.requiresSide }),
     };
     return this.updateNamed(tx, kind, id, data);
@@ -143,7 +143,8 @@ export class CatalogsService {
   /** A patch can only carry the fields of its own list (e.g. an e-mail only makes sense for a supplier). */
   private assertFieldsApply(kind: CatalogKind, input: Patch): void {
     const sent = (fields: readonly (keyof Patch)[]) => fields.some((f) => input[f] !== undefined);
-    if (kind !== 'suppliers' && sent(SUPPLIER_FIELDS)) throw new BadRequestException('Correo, teléfono y representante solo aplican a los proveedores');
+    if (kind !== 'suppliers' && sent(SUPPLIER_FIELDS))
+      throw new BadRequestException('Correo, teléfono, representante y «de contado» solo aplican a los proveedores');
     if (kind !== 'categories' && sent(CATEGORY_FIELDS)) throw new BadRequestException('Posición y lado obligatorios solo aplican a las categorías');
   }
   private updateNamed(tx: Tx, kind: NamedKind, id: string, data: Prisma.CategoryUpdateInput & Prisma.SupplierUpdateInput) {

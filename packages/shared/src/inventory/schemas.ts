@@ -43,7 +43,16 @@ export const supplierPhone = z
   .refine((v) => v.replace(/\D/g, '').length >= 7 && v.replace(/\D/g, '').length <= 15, 'El teléfono debe tener entre 7 y 15 dígitos');
 export const supplierContact = z.string().trim().min(2, 'Escribe el nombre del representante').max(80);
 
-export const supplierCreateSchema = z.object({ name: upperName, email: supplierEmail, phone: supplierPhone, contactName: supplierContact }).strict();
+export const supplierCreateSchema = z
+  .object({
+    name: upperName,
+    email: supplierEmail,
+    phone: supplierPhone,
+    contactName: supplierContact,
+    /** Proveedor de contado (no da crédito): sus pedidos se pagan al hacerlos (2026-12-09). */
+    prepaid: z.boolean().default(false),
+  })
+  .strict();
 
 /** Every field is optional (a patch); the service rejects the ones that do not apply to the list. */
 export const catalogUpdateSchema = z
@@ -53,6 +62,7 @@ export const catalogUpdateSchema = z
     email: supplierEmail.optional(),
     phone: supplierPhone.optional(),
     contactName: supplierContact.optional(),
+    prepaid: z.boolean().optional(),
     requiresPosition: z.boolean().optional(),
     requiresSide: z.boolean().optional(),
   })
