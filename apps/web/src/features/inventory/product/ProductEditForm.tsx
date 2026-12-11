@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { useMutation } from '@tanstack/react-query';
 import { missingPlacement, toUpper } from '@maxi/shared';
 import { CatalogMultiSelect, CatalogSelect } from '../../../components/CatalogSelect';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { FiscalBookField } from '../../../components/FiscalBookField';
 import { PricingFields } from '../../../components/PricingFields';
 import { InfoTip } from '../../../components/InfoTip';
@@ -25,6 +26,7 @@ interface Props {
 }
 
 interface State {
+  categoryId: string;
   brandId: string;
   supplierId: string;
   ref: string;
@@ -46,6 +48,7 @@ interface State {
 function initialState(p: ProductDetail): State {
   const effective = p.pricingResolved.values?.marginPct ?? null;
   return {
+    categoryId: p.category.id,
     brandId: p.brand.id,
     supplierId: p.supplier?.id ?? '',
     ref: p.manufacturerRef,
@@ -98,13 +101,18 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
 
   const cost = pesosText(s.costGross);
   const ownMargin = textToFraction(s.margin);
+  const categoryChanged = s.categoryId !== init.categoryId;
+  // Lo que exige la categoría elegida (la nueva, si se cambió).
+  const category = catalogs.data?.categories.find((c) => c.id === s.categoryId) ?? p.category;
+  const [confirming, setConfirming] = useState(false);
 
   const problems = useMemo(() => {
     const list = productFieldProblems(s);
-    // La posición y el lado se exigen al editar solo si se tocan (para no bloquear productos viejos).
-    if (s.positionId !== init.positionId || s.sideId !== init.sideId) list.push(...missingPlacement(p.category, s));
+    if (!s.categoryId) list.push('la categoría');
+    // La posición y el lado se exigen al editar solo si se tocan o si cambia la categoría (para no bloquear productos viejos).
+    if (categoryChanged || s.positionId !== init.positionId || s.sideId !== init.sideId) list.push(...missingPlacement(category, s));
     return list;
-  }, [s, init.positionId, init.sideId, p.category]);
+  }, [s, init.positionId, init.sideId, category, categoryChanged]);
 
   const dirty = JSON.stringify(s) !== JSON.stringify(init);
   const canSave = dirty && problems.length === 0 && !!catalogs.data;
@@ -114,6 +122,7 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
       const data = catalogs.data;
       if (!data) throw new Error('Los catálogos aún no cargan');
       const patch: ProductPatch = {};
+      if (categoryChanged) patch.categoryId = s.categoryId;
       if (s.brandId !== init.brandId) patch.brandId = s.brandId;
       if (s.supplierId !== init.supplierId) patch.supplierId = s.supplierId || null;
       if (s.ref.trim() !== init.ref.trim()) patch.manufacturerRef = s.ref.trim();
@@ -129,8 +138,9 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
       if (s.useGlobal !== init.useGlobal || s.margin !== init.margin) patch.marginPct = s.useGlobal ? null : (ownMargin as number);
       return update.mutateAsync({ id: p.id, patch });
     },
-    onSuccess: () => {
-      toast('success', 'Cambios guardados');
+    onSuccess: (saved) => {
+      setConfirming(false);
+      toast('success', categoryChanged ? `Cambios guardados. SKU nuevo: ${saved.sku}` : 'Cambios guardados');
       onSaved();
     },
   });
@@ -139,13 +149,52 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (canSave && !save.isPending) save.mutate();
+    if (!canSave || save.isPending) return;
+    // Cambiar la categoría cambia el SKU: se confirma antes de guardar.
+    if (categoryChanged) setConfirming(true);
+    else save.mutate();
   }
+
+  const newPrefix = catalogs.data?.categories.find((c) => c.id === s.categoryId)?.skuPrefix ?? '';
 
   return (
     <form id={formId} onSubmit={submit} className="grid gap-8 lg:grid-cols-2" noValidate>
+      {confirming && (
+        <ConfirmDialog
+          title="¿Cambiar la categoría?"
+          confirmLabel="Sí, cambiar categoría"
+          tone="ok"
+          pending={save.isPending}
+          error={save.isError ? save.error.message : null}
+          onConfirm={() => save.mutate()}
+          onClose={() => setConfirming(false)}
+        >
+          <p>
+            El producto pasa de <strong>{p.category.name}</strong> a <strong>{category.name}</strong>.
+          </p>
+          <p>
+            Tendrá un <strong>SKU nuevo</strong> ({newPrefix}-…, con el consecutivo de {category.name}). El SKU actual{' '}
+            <span className="font-mono">{p.sku}</span> deja de usarse: lo que ya lo tiene (pedidos enviados, etiquetas, archivos) queda así.
+          </p>
+          <p>Las ventas, movimientos y pedidos del producto se conservan. Si sigue la configuración global, su utilidad pasa a ser la de la nueva categoría.</p>
+        </ConfirmDialog>
+      )}
       <div className="space-y-6">
         <Panel title="Datos del producto">
+          <CatalogSelect
+            id="pe-category"
+            label="Categoría"
+            required
+            items={catalogs.data?.categories ?? []}
+            value={s.categoryId}
+            onChange={(categoryId) => set({ categoryId })}
+          />
+          {categoryChanged && (
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm">
+              Al guardar, el producto tendrá un <strong>SKU nuevo</strong> de {category.name} ({newPrefix}-…) y <span className="font-mono">{p.sku}</span>{' '}
+              dejará de usarse.
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <CatalogSelect
               id="pe-brand"
@@ -181,7 +230,7 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
             <CatalogSelect
               id="pe-position"
               label="Posición"
-              required={p.category.requiresPosition}
+              required={category.requiresPosition}
               items={catalogs.data?.positions ?? []}
               value={s.positionId}
               onChange={(positionId) => set({ positionId })}
@@ -190,7 +239,7 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
             <CatalogSelect
               id="pe-side"
               label="Lado"
-              required={p.category.requiresSide}
+              required={category.requiresSide}
               items={catalogs.data?.sides ?? []}
               value={s.sideId}
               onChange={(sideId) => set({ sideId })}
@@ -236,7 +285,7 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
             costGross={s.costGross}
             onCostGross={(costGross) => set({ costGross })}
             supplierId={s.supplierId}
-            categoryId={p.category.id}
+            categoryId={s.categoryId}
             useGlobal={s.useGlobal}
             onUseGlobal={(useGlobal) => set({ useGlobal })}
             margin={s.margin}

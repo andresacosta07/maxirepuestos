@@ -115,6 +115,8 @@ export type ProductCreateInput = z.infer<typeof productCreateSchema>;
 
 export const productUpdateSchema = z
   .object({
+    /** Cambiar la categoría le da al producto un SKU NUEVO con el consecutivo de esa categoría; el anterior deja de usarse. */
+    categoryId: id.optional(),
     brandId: productFields.brandId.optional(),
     supplierId: productFields.supplierId.optional(),
     manufacturerRef: productFields.manufacturerRef.optional(),

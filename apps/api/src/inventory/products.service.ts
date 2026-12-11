@@ -194,11 +194,7 @@ export class ProductsService {
             locationIds: input.locationIds ?? [],
           });
           this.assertPlacement(names.placement, { positionId: input.positionId, sideId: input.sideId });
-          const category = await tx.category.update({
-            where: { id: input.categoryId },
-            data: { skuSeq: { increment: 1 } },
-            select: { skuPrefix: true, skuSeq: true },
-          });
+          const sku = await this.nextSku(tx, input.categoryId);
           await this.assertNoDuplicate(tx, {
             categoryId: input.categoryId,
             brandId: input.brandId,
@@ -215,7 +211,6 @@ export class ProductsService {
             rules,
           );
 
-          const sku = formatSku(category.skuPrefix, category.skuSeq);
           const product = await tx.product.create({
             data: {
               sku,
@@ -273,6 +268,8 @@ export class ProductsService {
           const current = await tx.product.findUnique({ where: { id }, select: PRODUCT_SELECT });
           if (!current) throw new NotFoundException('Producto no encontrado');
 
+          const categoryId = input.categoryId ?? current.categoryId;
+          const categoryChanged = categoryId !== current.categoryId;
           const brandId = input.brandId ?? current.brandId;
           const supplierId = input.supplierId !== undefined ? input.supplierId : current.supplierId;
           const locationIds = input.locationIds ?? current.locations.map((l) => l.location.id);
@@ -280,21 +277,23 @@ export class ProductsService {
           const sideId = input.sideId !== undefined ? input.sideId : current.sideId;
           const names = await this.assertRefs(
             tx,
-            { categoryId: current.categoryId, brandId, supplierId, positionId, sideId, locationIds },
+            { categoryId, brandId, supplierId, positionId, sideId, locationIds },
             current,
             current.locations.map((l) => l.location.id),
           );
           // Only when the edit touches them: an old product without position can still change its price.
-          if (input.positionId !== undefined || input.sideId !== undefined) this.assertPlacement(names.placement, { positionId, sideId });
+          // Al cambiar de categoría se exige lo que pide la NUEVA (posición y lado).
+          if (categoryChanged || input.positionId !== undefined || input.sideId !== undefined) this.assertPlacement(names.placement, { positionId, sideId });
 
           const ownMarginPct = input.marginPct !== undefined ? input.marginPct : current.marginPct;
           const costGross = input.costGross !== undefined ? input.costGross : current.costGross;
-          const price = priceOrFail({ id, supplierId, categoryId: current.categoryId, costGross, ownMarginPct }, await this.pricing.loadRuleSet(tx));
+          // Con la categoría nueva cambia la utilidad que hereda el producto (si no tiene utilidad propia).
+          const price = priceOrFail({ id, supplierId, categoryId, costGross, ownMarginPct }, await this.pricing.loadRuleSet(tx));
 
           const manufacturerRef = input.manufacturerRef ?? current.manufacturerRef;
-          const identityTouched = input.brandId !== undefined || input.supplierId !== undefined || input.manufacturerRef !== undefined;
+          const identityTouched = categoryChanged || input.brandId !== undefined || input.supplierId !== undefined || input.manufacturerRef !== undefined;
           await this.assertNoDuplicate(tx, {
-            categoryId: current.categoryId,
+            categoryId,
             brandId,
             supplierId,
             ref: manufacturerRef,
@@ -306,9 +305,13 @@ export class ProductsService {
           this.assertTarget(stockMin, targetStock);
           const applicationText = input.applicationText ?? current.applicationText;
           const barcode = input.barcode !== undefined ? input.barcode : current.barcode;
+          // SKU nuevo con el consecutivo de la nueva categoría; el anterior deja de usarse (queda en la auditoría).
+          const sku = categoryChanged ? await this.nextSku(tx, categoryId) : current.sku;
 
           // The columns that can change in an edit (also what the audit log compares).
           const changes = {
+            sku,
+            categoryId,
             brandId,
             supplierId,
             manufacturerRef,
@@ -329,7 +332,7 @@ export class ProductsService {
             data: {
               ...changes,
               refKey: normalizeKey(manufacturerRef),
-              searchText: this.searchTextFor(current.sku, names, { manufacturerRef, applicationText, barcode }),
+              searchText: this.searchTextFor(sku, names, { manufacturerRef, applicationText, barcode }),
             },
           });
 
@@ -366,6 +369,16 @@ export class ProductsService {
   private async readOne(tx: Tx, id: string) {
     const row = await tx.product.findUniqueOrThrow({ where: { id }, select: PRODUCT_SELECT });
     return serializeProduct(row);
+  }
+
+  /** Toma el siguiente consecutivo de la categoría (dentro de la transacción) y arma su SKU (AMO-000124). */
+  private async nextSku(tx: Tx, categoryId: string): Promise<string> {
+    const category = await tx.category.update({
+      where: { id: categoryId },
+      data: { skuSeq: { increment: 1 } },
+      select: { skuPrefix: true, skuSeq: true },
+    });
+    return formatSku(category.skuPrefix, category.skuSeq);
   }
 
   private searchTextFor(sku: string, names: RefNames, fields: { manufacturerRef: string; applicationText: string; barcode?: string | null }): string {

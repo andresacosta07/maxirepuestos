@@ -142,6 +142,8 @@ export function useRegisterMovement() {
 
 /** Partial edit of a product (the API validates every field). `null` clears an optional value. */
 export interface ProductPatch {
+  /** Otra categoría = SKU nuevo con el consecutivo de esa categoría. */
+  categoryId?: string;
   brandId?: string;
   supplierId?: string | null;
   manufacturerRef?: string;
