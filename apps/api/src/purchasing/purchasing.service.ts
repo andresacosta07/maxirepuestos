@@ -4,6 +4,7 @@ import {
   OPEN_ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   formatOrderCode,
+  invoiceTotals,
   isPrepaidBill,
   lastConsumption,
   prepaidBillDescription,
@@ -11,6 +12,7 @@ import {
   stockStatus,
   suggestedOrderQuantity,
   supplierOwes,
+  type InvoiceLine,
   type OrderDetail,
   type OrderLine,
   type OrderListQuery,
@@ -26,15 +28,17 @@ import {
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
-import { today } from '../cash/cash-rules';
+import { assertRegisterOpen, today } from '../cash/cash-rules';
 import { guarded } from '../common/prisma-errors';
 import { productRefs } from '../inventory/product-helpers';
 import { PRODUCT_SELECT, serializeProduct, type ProductRow } from '../inventory/product-serializer';
 import { StockService } from '../inventory/stock.service';
 import { recordBillPayment } from '../payables/bill-payment';
+import { PricingService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildOrderXlsx, orderFilename } from './order-xlsx';
 import { refreshOrderStatus } from './receipt';
+import { addToOrderBill } from './receipt-debt';
 import { receiveGoods } from './receive-goods';
 
 type Tx = Prisma.TransactionClient;
@@ -66,6 +70,11 @@ const ORDER_SELECT = {
           stockOnHand: true,
           stockMin: true,
           targetStock: true,
+          categoryId: true,
+          supplierId: true,
+          marginPct: true,
+          costGross: true,
+          salePrice: true,
           brand: { select: { name: true } },
           category: { select: { name: true } },
           position: { select: { name: true } },
@@ -122,6 +131,11 @@ function serializeOrder(row: OrderRow, bill: PrepaidBillRow | undefined): OrderD
       stockMin: p.stockMin,
       targetStock: p.targetStock,
       stockStatus: stockStatus(p.stockOnHand, p.stockMin, p.targetStock),
+      categoryId: p.categoryId,
+      productSupplierId: p.supplierId,
+      ownMarginPct: p.marginPct,
+      currentCostGross: p.costGross,
+      salePrice: p.salePrice,
     };
   });
   return {
@@ -189,6 +203,7 @@ export class PurchasingService {
     private readonly audit: AuditService,
     private readonly actor: ActorService,
     private readonly stock: StockService,
+    private readonly pricing: PricingService,
   ) {}
 
   // ---------- Lo que hay que pedir ----------
@@ -454,22 +469,36 @@ export class PurchasingService {
           throw new UnprocessableEntityException(`El pedido ${code} ya está "${ORDER_STATUS_LABELS[order.status as OrderStatus]}" y no admite más entradas`);
         }
 
+        // El flete es gasto de HOY: con la caja de hoy cerrada quedaría por fuera de su cierre.
+        if (input.freight > 0) await assertRegisterOpen(tx, 'FREIGHT');
+        const rules = await this.pricing.loadRuleSet(tx);
+        // Lo que llegó, como renglones de la factura del proveedor (para sumar a la deuda su total EXACTO, con flete e IVA).
+        const invoiceLines: InvoiceLine[] = [];
+        const arrived = async (productId: string, quantity: number, costGross: number | undefined, reason: string) => {
+          // Con el precio bruto de la factura se crea el lote (costo real) y, si subió, el precio de venta.
+          const lot = await this.stock.applyMovement(tx, {
+            productId,
+            type: 'IN',
+            quantity,
+            reason,
+            userId,
+            referenceType: 'PURCHASE_ORDER',
+            referenceId: id,
+            costGross,
+          });
+          await receiveGoods(tx, { productId, quantity, userId, unitCost: null, onlyOrderId: id, recordDebt: false });
+          const product = await tx.product.findUniqueOrThrow({ where: { id: productId }, select: { supplierId: true } });
+          // El precio bruto con que entró el lote (sin `costGross`, el que ya tenía el producto). Sin costo no se puede valorar.
+          const gross = lot.costGross;
+          if (gross)
+            invoiceLines.push({ quantity, costGross: gross, discountPct: product.supplierId ? (rules.supplierDiscounts[product.supplierId] ?? 0) : 0 });
+        };
+
         for (const item of input.lines) {
           const line = order.lines.find((l) => l.id === item.lineId);
           if (!line) throw new UnprocessableEntityException('Una de las líneas no pertenece a este pedido');
-          // Lo que llega va al stock (también lo que pasa de lo pedido: lo de más es solo stock).
-          if (item.quantity > 0) {
-            await this.stock.applyMovement(tx, {
-              productId: line.productId,
-              type: 'IN',
-              quantity: item.quantity,
-              reason: `Recepción pedido ${code}`,
-              userId,
-              referenceType: 'PURCHASE_ORDER',
-              referenceId: id,
-            });
-            await receiveGoods(tx, { productId: line.productId, quantity: item.quantity, userId, onlyOrderId: id });
-          }
+          // Lo que llega va al stock (también lo que pasa de lo pedido: lo de más es solo stock, pero sí va en la factura).
+          if (item.quantity > 0) await arrived(line.productId, item.quantity, item.costGross, `Recepción pedido ${code}`);
           // El proveedor no enviará el resto: esta línea ya no tiene nada pendiente.
           if (item.closeRest) await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { isClosed: true } });
         }
@@ -481,24 +510,46 @@ export class PurchasingService {
           if (order.lines.some((l) => l.productId === item.productId))
             throw new UnprocessableEntityException('Ese producto ya está en el pedido: escribe lo que llegó en su fila');
           await tx.purchaseOrderLine.create({
-            data: { orderId: id, productId: item.productId, quantityOrdered: item.quantity, quantityReceived: 0, unitCost: product.costGross },
+            data: {
+              orderId: id,
+              productId: item.productId,
+              quantityOrdered: item.quantity,
+              quantityReceived: 0,
+              unitCost: item.costGross ?? product.costGross,
+            },
           });
-          await this.stock.applyMovement(tx, {
-            productId: item.productId,
-            type: 'IN',
-            quantity: item.quantity,
-            reason: `Recepción pedido ${code} (producto agregado)`,
+          await arrived(item.productId, item.quantity, item.costGross, `Recepción pedido ${code} (producto agregado)`);
+        }
+
+        // La factura del pedido: mercancía con descuento e IVA, y aparte el flete con su IVA (gasto del día).
+        const ivaPct = rules.general.ivaPct;
+        const goods = invoiceTotals(invoiceLines, 0, ivaPct).total;
+        const freightIvaValue = input.freight > 0 ? invoiceTotals(invoiceLines, input.freight, ivaPct).total - goods - input.freight : 0;
+        await addToOrderBill(tx, { orderId: id, orderNumber: order.number, amount: goods, userId, whenLocked: 'skip' });
+        if (input.freight > 0) {
+          const amount = input.freight + freightIvaValue;
+          await tx.purchaseFreight.create({ data: { purchaseOrderId: id, day: today(), freight: input.freight, iva: freightIvaValue, amount, userId } });
+          await addToOrderBill(tx, {
+            orderId: id,
+            orderNumber: order.number,
+            amount,
             userId,
-            referenceType: 'PURCHASE_ORDER',
-            referenceId: id,
+            whenLocked: 'separate',
+            separateDescription: `FLETE PEDIDO ${code}`,
           });
-          await receiveGoods(tx, { productId: item.productId, quantity: item.quantity, userId, onlyOrderId: id });
         }
         await refreshOrderStatus(tx, id);
         await this.voidUnpaidBillsOfEmptyOrder(tx, id, userId, ip);
 
         await this.audit.log(
-          { entity: 'PurchaseOrder', entityId: id, action: 'RECEIVE', userId, ip, changes: { lines: input.lines, extraLines: input.extraLines } },
+          {
+            entity: 'PurchaseOrder',
+            entityId: id,
+            action: 'RECEIVE',
+            userId,
+            ip,
+            changes: { lines: input.lines, extraLines: input.extraLines, ...(input.freight > 0 && { freight: input.freight, freightIva: freightIvaValue }) },
+          },
           tx,
         );
         return this.read(tx, id);

@@ -75,7 +75,7 @@ export interface ProfitDetail {
 }
 
 /** Los gastos del período que restan de la utilidad (los mismos del cierre de mes). */
-export type PeriodExpenses = Pick<MonthFigures, 'expensesMisc' | 'expensesLunch' | 'expensesFees' | 'expensesBills' | 'discrepancy'>;
+export type PeriodExpenses = Pick<MonthFigures, 'expensesMisc' | 'expensesLunch' | 'expensesFees' | 'expensesBills' | 'expensesFreight' | 'discrepancy'>;
 
 const isProfitType = (type: string): type is ProfitLineType => (PROFIT_LINE_TYPES as readonly string[]).includes(type);
 

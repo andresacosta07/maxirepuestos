@@ -13,38 +13,50 @@ export const withoutEstimateMark = (description: string): string =>
 
 /**
  * Goods arrived against purchase orders: the shop now owes the supplier. A supplier invoice (a bill to pay) is made automatically
- * for each order, with the value of what arrived at the product's cost (VAT included). It is an ESTIMATE: the owner confirms the
- * real invoice value by editing the bill. Later receptions of the same order add to it while it is still unpaid.
- * A bill the owner already made by hand for that order is left alone (nothing is doubled). Runs inside the movement's transaction.
+ * for each order, with the value of what arrived at the cost it ARRIVED with (VAT included). Later receptions of the same order add
+ * to it while it is still unpaid. A bill the owner already made by hand for that order is left alone (nothing is doubled).
+ * Runs inside the movement's transaction. (Manual IN movements; the order screen adds the exact invoice total itself.)
  */
-export async function recordReceiptDebt(tx: Tx, productId: string, userId: string, matches: readonly ReceiptMatch[]): Promise<void> {
-  if (matches.length === 0) return;
-  const product = await tx.product.findUnique({ where: { id: productId }, select: { costWithIva: true } });
-  const unitCost = product?.costWithIva ?? 0;
+export async function recordReceiptDebt(tx: Tx, unitCostWithIva: number | null, userId: string, matches: readonly ReceiptMatch[]): Promise<void> {
+  // El costo con IVA con el que llegó la mercancía (su lote), no el precio actual del producto.
+  const unitCost = unitCostWithIva ?? 0;
   if (unitCost <= 0) return; // a product without a cost cannot be valued
-
   for (const match of matches) {
-    const amount = match.quantity * unitCost;
-    const bills = await tx.payable.findMany({
-      where: { purchaseOrderId: match.orderId, status: { not: 'VOID' } },
-      select: { id: true, status: true, description: true, amount: true },
-    });
-    const automatic = bills.find((b) => b.status === 'OPEN' && b.description.endsWith(ESTIMATED_SUFFIX));
-    if (automatic) {
-      await tx.payable.update({ where: { id: automatic.id }, data: { amount: automatic.amount + amount } });
-    } else if (bills.length === 0) {
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: match.orderId }, select: { supplierId: true } });
-      await tx.payable.create({
-        data: {
-          kind: 'SUPPLIER_INVOICE',
-          description: `PEDIDO ${formatOrderCode(match.orderNumber)} ${ESTIMATED_SUFFIX}`,
-          supplierId: order.supplierId,
-          purchaseOrderId: match.orderId,
-          amount,
-          status: 'OPEN',
-          createdById: userId,
-        },
-      });
-    }
+    await addToOrderBill(tx, { orderId: match.orderId, orderNumber: match.orderNumber, amount: match.quantity * unitCost, userId, whenLocked: 'skip' });
   }
+}
+
+/**
+ * Suma `amount` a la factura del pedido: a la automática que siga abierta, o crea una («VALOR ESTIMADO») si el pedido no tiene
+ * ninguna. Si el dueño ya hizo (o pagó) la factura del pedido: con `skip` no se toca (la mercancía ya está en ella); con
+ * `separate` se crea una factura aparte con `separateDescription` (p. ej. el flete de una recepción posterior).
+ */
+export async function addToOrderBill(
+  tx: Tx,
+  args: { orderId: string; orderNumber: number; amount: number; userId: string; whenLocked: 'skip' | 'separate'; separateDescription?: string },
+): Promise<void> {
+  if (args.amount <= 0) return;
+  const bills = await tx.payable.findMany({
+    where: { purchaseOrderId: args.orderId, status: { not: 'VOID' } },
+    select: { id: true, status: true, description: true, amount: true },
+  });
+  const automatic = bills.find((b) => b.status === 'OPEN' && b.description.endsWith(ESTIMATED_SUFFIX));
+  if (automatic) {
+    await tx.payable.update({ where: { id: automatic.id }, data: { amount: automatic.amount + args.amount } });
+    return;
+  }
+  if (bills.length > 0 && args.whenLocked === 'skip') return;
+  const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: args.orderId }, select: { supplierId: true } });
+  const code = formatOrderCode(args.orderNumber);
+  await tx.payable.create({
+    data: {
+      kind: 'SUPPLIER_INVOICE',
+      description: bills.length === 0 ? `PEDIDO ${code} ${ESTIMATED_SUFFIX}` : (args.separateDescription ?? `PEDIDO ${code}`),
+      supplierId: order.supplierId,
+      purchaseOrderId: args.orderId,
+      amount: args.amount,
+      status: 'OPEN',
+      createdById: args.userId,
+    },
+  });
 }

@@ -10,10 +10,17 @@ const figures: MonthFigures = {
   expensesLunch: 260_000,
   expensesFees: 30_000,
   expensesBills: 1_900_000, // arriendo + servicios
+  expensesFreight: 0,
   discrepancy: -40_000,
 };
 
 describe('utilidad del mes', () => {
+  it('los fletes de la mercancía recibida son gasto del mes (2026-12-11)', () => {
+    const withFreight = { ...figures, expensesFreight: 38_080 }; // flete 32.000 + IVA 19 %
+    expect(monthExpenses(withFreight)).toBe(2_310_000 + 38_080);
+    expect(monthUtility(withFreight)).toBe(monthUtility(figures) - 38_080);
+  });
+
   it('ganancia de los repuestos + de segunda + mano de obra del taller − comisiones − gastos + descuadre', () => {
     expect(monthExpenses(figures)).toBe(2_310_000);
     expect(monthUtility(figures)).toBe(3_000_000 + 200_000 + 1_800_000 - 150_000 - 2_310_000 - 40_000); // 2.500.000

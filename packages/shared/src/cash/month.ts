@@ -29,11 +29,13 @@ export interface MonthFigures {
   expensesFees: number;
   /** Rent, utilities and other bills (supplier invoices are NOT an expense: they are paid with the cost of what was sold). */
   expensesBills: number;
+  /** Fletes de la mercancía recibida, con IVA (2026-12-11): gasto del día en que llegó (la plata sale al pagar la factura). */
+  expensesFreight: number;
   /** The month's discrepancies (negative = money was missing). */
   discrepancy: number;
 }
 
-export const monthExpenses = (f: MonthFigures): number => f.expensesMisc + f.expensesLunch + f.expensesFees + f.expensesBills;
+export const monthExpenses = (f: MonthFigures): number => f.expensesMisc + f.expensesLunch + f.expensesFees + f.expensesBills + f.expensesFreight;
 
 export const monthUtility = (f: MonthFigures): number => f.productsProfit + f.usedParts + f.laborShop - f.commissions - monthExpenses(f) + f.discrepancy;
 

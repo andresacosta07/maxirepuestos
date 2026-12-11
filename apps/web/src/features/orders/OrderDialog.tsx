@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { OPEN_ORDER_STATUSES, formatCop, supplierOwes } from '@maxi/shared';
+import { OPEN_ORDER_STATUSES, formatCop, invoiceTotals, supplierOwes, unitCostSteps } from '@maxi/shared';
+import { MoneyInput } from '../../components/MoneyInput';
 import { PartName } from '../../components/PartName';
 import { Dialog } from '../../components/Dialog';
 import { Tabs } from '../../components/Tabs';
-import { dash, formatDateTime, formatInt } from '../../lib/format';
-import { useOrder } from '../../lib/queries';
+import { dash, formatDateTime, formatInt, formatPct } from '../../lib/format';
+import { useOrder, useRules } from '../../lib/queries';
 import type { OrderDetail, Product } from '../../lib/types';
+import { arrivalMessage, arrivalPreview, type ArrivalItem } from './arrivalPrice';
 import { StockBadge } from '../inventory/StockBadge';
 import { CancelOrderDialog, ReceiveOrderDialog } from './OrderConfirmations';
 import { OrderRequest } from './OrderRequest';
@@ -30,18 +32,79 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
   const [picking, setPicking] = useState(false);
   const [dialog, setDialog] = useState<'receive' | 'cancel' | null>(null);
 
+  // Precio bruto por unidad de la factura (lotes, 2026-12-11): por línea (id) y por producto agregado (`x:` + id).
+  const [costs, setCosts] = useState<Record<string, string>>({});
+  // Flete de la factura, sin IVA (vacío = no cobraron flete).
+  const [freight, setFreight] = useState('');
+  const rules = useRules();
+
   const isOpen = (OPEN_ORDER_STATUSES as readonly string[]).includes(order.status);
   const amountOf = (line: OrderDetail['lines'][number]) => received[line.id] ?? String(line.pending);
   const isRemoved = (line: OrderDetail['lines'][number]) => (closed[line.id] ?? false) && Number(amountOf(line)) === 0;
+  // Por defecto, el precio bruto con el que se pidió (o el actual del producto).
+  const costOfLine = (line: OrderDetail['lines'][number]) => costs[line.id] ?? digitsOf(line.unitCost ?? line.currentCostGross);
+  const costOfExtra = (product: Product) => costs[`x:${product.id}`] ?? digitsOf(product.costGross);
+  const lineItem = (l: OrderDetail['lines'][number]): ArrivalItem => ({
+    supplierId: l.productSupplierId,
+    categoryId: l.categoryId,
+    ownMarginPct: l.ownMarginPct,
+    currentCostGross: l.currentCostGross,
+    salePrice: l.salePrice,
+    stockOnHand: l.stockOnHand,
+  });
+  const extraItem = (p: Product): ArrivalItem => ({
+    supplierId: p.supplier?.id ?? null,
+    categoryId: p.category.id,
+    ownMarginPct: p.ownMarginPct,
+    currentCostGross: p.costGross,
+    salePrice: p.salePrice,
+    stockOnHand: p.stockOnHand,
+  });
   const entries = order.lines
     .filter((l) => !l.isClosed)
-    .map((l) => ({ lineId: l.id, pending: l.pending, quantity: Number(amountOf(l)), closeRest: closed[l.id] ?? false }));
-  // More than ordered is fine (the extra only adds stock); 0 is fine when the line is closed.
+    .map((l) => ({
+      lineId: l.id,
+      pending: l.pending,
+      quantity: Number(amountOf(l)),
+      closeRest: closed[l.id] ?? false,
+      cost: costOfLine(l),
+      item: lineItem(l),
+    }));
+  const extraRows = extras.map((x) => ({ product: x.product, quantity: Number(x.quantity), cost: costOfExtra(x.product), item: extraItem(x.product) }));
+  // More than ordered is fine (the extra only adds stock); 0 is fine when the line is closed. The gross price: empty or > 0.
+  const costOk = (cost: string) => cost === '' || Number(cost) > 0;
   const valid =
-    entries.every((e) => Number.isInteger(e.quantity) && e.quantity >= 0 && e.quantity <= 1_000_000) &&
-    extras.every((x) => Number.isInteger(Number(x.quantity)) && Number(x.quantity) >= 1);
+    entries.every((e) => Number.isInteger(e.quantity) && e.quantity >= 0 && e.quantity <= 1_000_000 && (e.quantity === 0 || costOk(e.cost))) &&
+    extraRows.every((x) => Number.isInteger(x.quantity) && x.quantity >= 1 && costOk(x.cost));
   const toApply = entries.filter((e) => e.quantity > 0 || e.closeRest);
-  const extraEntries = extras.map((x) => ({ product: x.product, quantity: Number(x.quantity) }));
+  // Lo que se le avisa a la persona: qué pasa con el precio de cada producto y cuánto vale lo que llega (con IVA, sin flete).
+  const previewOf = (cost: string, item: ArrivalItem) => (cost === '' ? null : arrivalPreview(rules.data, item, Number(cost)));
+  const arriving = [...toApply.filter((e) => e.quantity > 0), ...extraRows];
+  // La factura del proveedor con lo que llega (como la de ABIN): bruto, descuento, subtotal, flete, IVA y total.
+  const ivaPct = rules.data?.general?.ivaPct ?? 0;
+  const freightValue = freight === '' ? 0 : Number(freight);
+  const invoice = invoiceTotals(
+    arriving.flatMap((e) => {
+      const preview = previewOf(e.cost, e.item);
+      return preview ? [{ quantity: e.quantity, costGross: Number(e.cost), discountPct: preview.discountPct }] : [];
+    }),
+    freightValue,
+    ivaPct,
+  );
+  const noteOf = (cost: string, item: ArrivalItem) => {
+    const preview = previewOf(cost, item);
+    if (!preview) return null;
+    const steps = unitCostSteps(Number(cost), preview.discountPct, preview.ivaPct);
+    // Por unidad: descuento, neto, IVA y costo con IVA (lo que realmente cuesta), como renglón de la factura.
+    const breakdown = `${preview.discountPct > 0 ? `Desc. ${formatPct(preview.discountPct)}: −${formatCop(steps.discount)} · ` : ''}Neto ${formatCop(steps.net)} · IVA ${formatPct(preview.ivaPct)}: ${formatCop(steps.iva)} · Con IVA ${formatCop(steps.withIva)} c/u`;
+    return { text: arrivalMessage(preview, item), breakdown, changes: preview.effect !== 'same' };
+  };
+  const extraEntries = extraRows.map((x) => ({
+    product: x.product,
+    quantity: x.quantity,
+    costGross: x.cost === '' ? undefined : Number(x.cost),
+    note: noteOf(x.cost, x.item)?.text,
+  }));
 
   const markNotArrived = (line: OrderDetail['lines'][number]) => {
     setReceived((r) => ({ ...r, [line.id]: '0' }));
@@ -56,8 +119,9 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
     <div className="space-y-5">
       {isOpen && (
         <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm">
-          Escribe lo que realmente llegó de cada producto (puede ser menos o más de lo pedido). Si un producto no llegó, toca <strong>No llegó</strong>; si
-          llegó uno que no estaba en el pedido, usa <strong>Agregar un producto</strong>. Luego toca <strong>Recibir mercancía</strong> y confirma.
+          Escribe lo que realmente llegó de cada producto (puede ser menos o más de lo pedido) y su <strong>precio bruto</strong> (el «valor unitario» de la
+          factura, antes del descuento). Si un producto no llegó, toca <strong>No llegó</strong>; si llegó uno que no estaba en el pedido, usa{' '}
+          <strong>Agregar un producto</strong>. Luego toca <strong>Recibir mercancía</strong> y confirma.
         </p>
       )}
 
@@ -86,6 +150,11 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
               {isOpen && (
                 <th scope="col" className="px-3 py-2">
                   Llegaron ahora
+                </th>
+              )}
+              {isOpen && (
+                <th scope="col" className="px-3 py-2">
+                  Precio bruto (factura)
                 </th>
               )}
             </tr>
@@ -158,6 +227,19 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
                     )}
                   </td>
                 )}
+                {isOpen && (
+                  <td className="px-3 py-2">
+                    {!l.isClosed && !isRemoved(l) && Number(amountOf(l)) > 0 && (
+                      <ArrivalCost
+                        id={`c-${l.id}`}
+                        label={`Precio bruto de ${l.brand} ${l.ref}`}
+                        value={costOfLine(l)}
+                        onChange={(v) => setCosts((c) => ({ ...c, [l.id]: v }))}
+                        note={noteOf(costOfLine(l), lineItem(l))}
+                      />
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
             {extras.map((x, index) => (
@@ -201,6 +283,15 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
                     </button>
                   </div>
                 </td>
+                <td className="px-3 py-2">
+                  <ArrivalCost
+                    id={`xc-${x.product.id}`}
+                    label={`Precio bruto de ${x.product.brand.name} ${x.product.manufacturerRef}`}
+                    value={costOfExtra(x.product)}
+                    onChange={(v) => setCosts((c) => ({ ...c, [`x:${x.product.id}`]: v }))}
+                    note={noteOf(costOfExtra(x.product), extraItem(x.product))}
+                  />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -223,7 +314,37 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
           </button>
         ))}
 
-      {!valid && isOpen && <p className="text-sm font-medium text-danger">Escribe cantidades enteras (0 o más; los productos agregados, 1 o más).</p>}
+      {!valid && isOpen && (
+        <p className="text-sm font-medium text-danger">
+          Escribe cantidades enteras (0 o más; los productos agregados, 1 o más) y un precio bruto mayor a $ 0 en lo que llegó.
+        </p>
+      )}
+      {isOpen && arriving.length > 0 && (
+        <div className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="r-freight" className="mb-1 block text-sm font-semibold">
+              Flete <span className="font-normal text-muted">(sin IVA, como viene en la factura)</span>
+            </label>
+            <MoneyInput id="r-freight" className="sm:!w-48" value={freight} onChange={setFreight} placeholder="Sin flete" />
+            <p className="mt-1 text-xs text-muted">
+              Si no cobraron flete, déjalo vacío. El flete paga IVA, se suma a la factura del proveedor y cuenta como <strong>gasto de hoy</strong> en el cierre
+              de caja.
+            </p>
+          </div>
+          <dl className="tabular text-sm" aria-label="Total de la factura">
+            <InvoiceRow label="Valor bruto" value={invoice.gross} />
+            <InvoiceRow label="Descuento" value={-invoice.discount} />
+            <InvoiceRow label="Subtotal" value={invoice.subtotal} />
+            <InvoiceRow label="Flete" value={invoice.freight} />
+            <InvoiceRow label={`IVA ${formatPct(ivaPct)}`} value={invoice.iva} />
+            <div className="mt-1 flex justify-between border-t border-line pt-1 text-base font-semibold">
+              <dt>Total</dt>
+              <dd>{formatCop(invoice.total)}</dd>
+            </div>
+            <p className="mt-1 text-xs text-muted">Compáralo con el total de la factura del proveedor antes de confirmar.</p>
+          </dl>
+        </div>
+      )}
       {isOpen && (
         <div className="flex justify-end">
           <button type="button" className="btn btn-ok" onClick={() => setDialog('receive')} disabled={!valid || (toApply.length === 0 && extras.length === 0)}>
@@ -276,13 +397,23 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
       {dialog === 'receive' && (
         <ReceiveOrderDialog
           order={order}
-          entries={toApply.map((e) => ({ lineId: e.lineId, quantity: e.quantity, closeRest: e.closeRest }))}
+          entries={toApply.map((e) => ({
+            lineId: e.lineId,
+            quantity: e.quantity,
+            closeRest: e.closeRest,
+            costGross: e.quantity > 0 && e.cost !== '' ? Number(e.cost) : undefined,
+            note: e.quantity > 0 ? noteOf(e.cost, e.item)?.text : undefined,
+          }))}
           extras={extraEntries}
+          freight={freightValue}
+          invoiceTotal={invoice.total}
           onClose={() => setDialog(null)}
           onDone={() => {
             setReceived({});
             setClosed({});
             setExtras([]);
+            setCosts({});
+            setFreight('');
           }}
         />
       )}
@@ -302,6 +433,44 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
           onClose={() => setDialog(null)}
         />
       )}
+    </div>
+  );
+}
+
+function InvoiceRow({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-muted">{label}</dt>
+      <dd>{value < 0 ? `−${formatCop(-value)}` : formatCop(value)}</dd>
+    </div>
+  );
+}
+
+/** Solo los dígitos de un valor en pesos (vacío si no hay). */
+const digitsOf = (value: number | null): string => (value === null ? '' : String(value));
+
+/** El precio bruto de la factura de un producto que llegó y el aviso de qué pasará con su precio de venta. */
+function ArrivalCost({
+  id,
+  label,
+  value,
+  onChange,
+  note,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (digits: string) => void;
+  note: { text: string; breakdown: string; changes: boolean } | null;
+}) {
+  return (
+    <div className="max-w-[28rem] space-y-1">
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <MoneyInput id={id} className="!min-h-9 !w-36" value={value} onChange={onChange} />
+      {note && <p className="tabular text-xs text-muted">{note.breakdown}</p>}
+      {note && <p className={`text-xs ${note.changes ? 'font-semibold text-warn' : 'text-muted'}`}>{note.text}</p>}
     </div>
   );
 }
@@ -329,7 +498,7 @@ function PrepaidNote({ order, prepaid }: { order: OrderDetail; prepaid: NonNulla
 export function OrderDialog({ orderId, onClose, initialTab }: { orderId: string; onClose: () => void; initialTab?: OrderTab }) {
   const { data, isLoading, isError, error } = useOrder(orderId);
   return (
-    <Dialog title={data ? `Pedido ${data.code}` : 'Pedido'} onClose={onClose} size="xl">
+    <Dialog title={data ? `Pedido ${data.code}` : 'Pedido'} onClose={onClose} size="screen">
       {isLoading && <div className="skeleton h-48 w-full" />}
       {isError && (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">

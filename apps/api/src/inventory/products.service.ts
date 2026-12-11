@@ -21,6 +21,7 @@ import { guarded } from '../common/prisma-errors';
 import { PricingService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildProductWhere, changedFields, priceColumns, priceOrFail, productRefs } from './product-helpers';
+import { revalueOpenLots } from './stock-lots';
 import { PRODUCT_SELECT, serializeProduct } from './product-serializer';
 import { StockService } from './stock.service';
 
@@ -335,6 +336,12 @@ export class ProductsService {
               searchText: this.searchTextFor(sku, names, { manufacturerRef, applicationText, barcode }),
             },
           });
+
+          // Corregir el precio bruto a mano (o por importación) es corregir el costo de lo que hay en stock: los lotes con unidades
+          // toman el costo nuevo, y así el precio de venta (que sigue al lote más caro) queda igual a lo que se escribió.
+          if (costGross !== current.costGross) {
+            await revalueOpenLots(tx, id, { costGross, costNet: price.costNet, costWithIva: price.costWithIva });
+          }
 
           if (input.locationIds) {
             await tx.productLocation.deleteMany({ where: { productId: id } });

@@ -4,6 +4,7 @@ import { useMovements } from '../../../lib/queries';
 import type { ProductDetail } from '../../../lib/types';
 import { MovementForm } from '../MovementForm';
 import { StockBadge } from '../StockBadge';
+import { ProductLots } from './ProductLots';
 
 function History({ productId }: { productId: string }) {
   const { data, isLoading, isError } = useMovements(productId);
@@ -45,11 +46,28 @@ export function ProductMovements({ p }: { p: ProductDetail }) {
           <p className="tabular text-2xl font-semibold">{formatInt(p.stockOnHand)}</p>
           <StockBadge status={p.stockStatus} shortfall={p.shortfall} onOrder={p.onOrder} />
         </div>
-        <MovementForm productId={p.id} currentStock={p.stockOnHand} />
+        <MovementForm
+          productId={p.id}
+          currentStock={p.stockOnHand}
+          arrival={{
+            supplierId: p.supplier?.id ?? null,
+            categoryId: p.category.id,
+            ownMarginPct: p.ownMarginPct,
+            currentCostGross: p.costGross,
+            salePrice: p.salePrice,
+            stockOnHand: p.stockOnHand,
+          }}
+        />
       </section>
-      <section>
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Últimos movimientos</h3>
-        <History productId={p.id} />
+      <section className="space-y-6">
+        <div>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Lotes (costo de cada llegada)</h3>
+          <ProductLots productId={p.id} />
+        </div>
+        <div>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Últimos movimientos</h3>
+          <History productId={p.id} />
+        </div>
       </section>
     </div>
   );

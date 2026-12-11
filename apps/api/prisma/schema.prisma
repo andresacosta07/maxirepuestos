@@ -195,6 +195,7 @@ model Product {
   side       Side?               @relation(fields: [sideId], references: [id])
   locations  ProductLocation[]
   movements  StockMovement[]
+  lots       StockLot[]
   history    PriceHistory[]
   orderLines PurchaseOrderLine[]
   saleLines  SaleLine[]
@@ -238,10 +239,50 @@ model StockMovement {
   userId        String
   createdAt     DateTime @default(now())
 
-  product Product @relation(fields: [productId], references: [id])
-  user    User    @relation(fields: [userId], references: [id])
+  product  Product        @relation(fields: [productId], references: [id])
+  user     User           @relation(fields: [userId], references: [id])
+  lotMoves StockLotMove[]
 
   @@index([productId, createdAt])
+}
+
+/// Lote de mercancía (decisión del usuario 2026-12-11): cada entrada guarda el costo REAL al que llegó. Las salidas toman primero
+/// del lote más antiguo (PEPS) y la venta guarda el costo de lo que realmente salió. La suma de `quantityLeft` de un producto es
+/// siempre su `stockOnHand`. Los costos del lote se congelan al entrar (lo que se pagó), salvo que el administrador corrija el
+/// precio bruto del producto: eso corrige el costo de lo que hay en stock.
+model StockLot {
+  id           String   @id @default(cuid())
+  productId    String
+  /// OPENING (stock que había al crear los lotes) | INITIAL | IN | ADJUST_IN
+  source       String
+  /// Movimiento del kardex que creó el lote (null en OPENING).
+  movementId   String?
+  costGross    Int?
+  costNet      Int?
+  costWithIva  Int?
+  quantityIn   Int
+  quantityLeft Int
+  createdAt    DateTime @default(now())
+
+  product Product        @relation(fields: [productId], references: [id])
+  moves   StockLotMove[]
+
+  @@index([productId, quantityLeft])
+}
+
+/// Lo que cada movimiento del kardex sacó (negativo) o devolvió/metió (positivo) en cada lote. Solo inserción.
+model StockLotMove {
+  id         String   @id @default(cuid())
+  lotId      String
+  movementId String
+  quantity   Int
+  createdAt  DateTime @default(now())
+
+  lot      StockLot      @relation(fields: [lotId], references: [id])
+  movement StockMovement @relation(fields: [movementId], references: [id])
+
+  @@index([lotId])
+  @@index([movementId])
 }
 
 // ---------- Purchasing (restock orders, one per supplier) ----------
@@ -259,9 +300,31 @@ model PurchaseOrder {
   supplier Supplier            @relation(fields: [supplierId], references: [id])
   user     User                @relation(fields: [userId], references: [id])
   lines    PurchaseOrderLine[]
+  freights PurchaseFreight[]
 
   @@index([supplierId, status])
   @@index([status, createdAt])
+}
+
+/// Flete de una recepción (2026-12-11, decisión del usuario): se suma con su IVA a la factura del pedido y es GASTO del día en que
+/// llegó la mercancía (`day`, Bogotá) en el cierre de caja y del mes. No mueve plata (sale al pagar la factura). Solo inserción.
+model PurchaseFreight {
+  id              String   @id @default(cuid())
+  purchaseOrderId String
+  /// Día de Bogotá (YYYY-MM-DD) en que se recibió: el gasto cuenta ese día.
+  day             String
+  /// Flete sin IVA, como viene en la factura.
+  freight         Int
+  iva             Int
+  /// Flete con IVA: lo que se suma a la factura y al gasto.
+  amount          Int
+  userId          String
+  createdAt       DateTime @default(now())
+
+  order PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+
+  @@index([day])
+  @@index([purchaseOrderId])
 }
 
 model PurchaseOrderLine {

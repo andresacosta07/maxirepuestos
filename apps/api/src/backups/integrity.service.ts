@@ -32,6 +32,9 @@ export const EXPECTED_TRIGGERS = [
   'PriceHistory_no_update',
   'Product_stock_nonnegative_insert',
   'Product_stock_nonnegative_update',
+  'PurchaseFreight_no_delete',
+  'PurchaseFreight_no_update',
+  'PurchaseFreight_valid_insert',
   'PurchaseOrderLine_valid_insert',
   'PurchaseOrderLine_valid_update',
   'RecurringBill_valid_insert',
@@ -45,6 +48,11 @@ export const EXPECTED_TRIGGERS = [
   'SalePayment_no_delete',
   'SalePayment_no_update',
   'SalePayment_valid_insert',
+  'StockLot_no_delete',
+  'StockLot_valid_insert',
+  'StockLot_valid_update',
+  'StockLotMove_no_delete',
+  'StockLotMove_no_update',
   'StockMovement_no_delete',
   'StockMovement_no_update',
   'StockMovement_valid_insert',
@@ -68,6 +76,7 @@ export class IntegrityService {
       await this.fileHealth(),
       await this.foreignKeys(),
       await this.stockVsKardex(),
+      await this.stockVsLots(),
       await this.negativeStock(),
       await this.salesAddUp(),
       await this.billsAddUp(),
@@ -111,6 +120,21 @@ export class IntegrityService {
       label: 'El stock de cada producto coincide con su kardex',
       status: n === 0 ? 'ok' : 'error',
       detail: n === 0 ? 'Cada unidad en stock tiene sus movimientos de entrada y salida.' : `${n} productos tienen un stock que no cuadra con sus movimientos.`,
+    };
+  }
+
+  /** Las unidades que quedan en los lotes de cada producto suman su stock (cada unidad tiene su costo de llegada). */
+  private async stockVsLots(): Promise<IntegrityCheck> {
+    const n = countOf(
+      await this.prisma.$queryRaw<CountRow[]>`
+        SELECT COUNT(*) AS n FROM "Product" p
+        WHERE p."stockOnHand" <> COALESCE((SELECT SUM(l."quantityLeft") FROM "StockLot" l WHERE l."productId" = p."id"), 0)`,
+    );
+    return {
+      id: 'lots',
+      label: 'El stock de cada producto coincide con sus lotes',
+      status: n === 0 ? 'ok' : 'error',
+      detail: n === 0 ? 'Cada unidad en stock tiene el costo al que llegó.' : `${n} productos tienen un stock que no cuadra con sus lotes.`,
     };
   }
 

@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { MANUAL_MOVEMENT_TYPES, MOVEMENT_TYPE_LABELS, ORDER_STATUS_LABELS, formatOrderCode } from '@maxi/shared';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
-import { useRegisterMovement, type MovementInput } from '../../lib/queries';
+import { useRegisterMovement, useRules, type MovementInput } from '../../lib/queries';
+import { arrivalMessage, arrivalPreview, type ArrivalItem } from '../orders/arrivalPrice';
 
 type MovementType = MovementInput['type'];
 
 const HINTS: Record<MovementType, string> = {
-  IN: 'Llegó mercancía (compra a proveedor, devolución). Si el producto tiene pedidos abiertos, la entrada se asigna al más antiguo y suma su valor a la factura del proveedor en Cuentas por pagar (valor estimado, al costo).',
+  IN: 'Llegó mercancía (compra a proveedor, devolución). Entra como un lote nuevo con su precio bruto. Si el producto tiene pedidos abiertos, la entrada se asigna al más antiguo y suma su valor (a ese costo) a la factura del proveedor en Cuentas por pagar.',
   OUT: 'Salió mercancía (venta, uso en el taller).',
   ADJUST_IN: 'Corrección: había más de lo registrado.',
   ADJUST_OUT: 'Corrección: había menos de lo registrado (daño, pérdida).',
@@ -19,20 +21,32 @@ const REASONS: Record<MovementType, string[]> = {
   ADJUST_OUT: ['Conteo físico', 'Daño o merma'],
 };
 
-export function MovementForm({ productId, currentStock }: { productId: string; currentStock: number }) {
+interface Props {
+  productId: string;
+  currentStock: number;
+  /** Para el precio bruto de una entrada y el aviso de qué pasa con el precio de venta (lotes, 2026-12-11). */
+  arrival: ArrivalItem;
+}
+
+export function MovementForm({ productId, currentStock, arrival }: Props) {
   const [type, setType] = useState<MovementType>('IN');
   const [quantity, setQuantity] = useState('1');
   // The most common reason is filled in (editable): the button must not look dead because of an empty field.
   const [reason, setReason] = useState(REASONS.IN[0] ?? '');
+  const defaultCost = arrival.currentCostGross === null ? '' : String(arrival.currentCostGross);
+  const [costGross, setCostGross] = useState(defaultCost);
   const mutation = useRegisterMovement();
   const toast = useToast();
+  const rules = useRules();
 
   const amount = Number(quantity);
   const validAmount = Number.isInteger(amount) && amount > 0;
   const isOut = type === 'OUT' || type === 'ADJUST_OUT';
   const resulting = validAmount ? currentStock + (isOut ? -amount : amount) : null;
   const wouldGoNegative = resulting !== null && resulting < 0;
-  const canSubmit = validAmount && reason.trim().length > 0 && !wouldGoNegative && !mutation.isPending;
+  const validCost = type !== 'IN' || costGross === '' || Number(costGross) > 0;
+  const canSubmit = validAmount && validCost && reason.trim().length > 0 && !wouldGoNegative && !mutation.isPending;
+  const preview = type === 'IN' && costGross !== '' ? arrivalPreview(rules.data, arrival, Number(costGross)) : null;
 
   /** Switching the type changes the suggested reason, unless the person already wrote their own. */
   function changeType(next: MovementType) {
@@ -45,7 +59,7 @@ export function MovementForm({ productId, currentStock }: { productId: string; c
     event.preventDefault();
     if (!canSubmit) return;
     mutation.mutate(
-      { productId, type, quantity: amount, reason: reason.trim() },
+      { productId, type, quantity: amount, reason: reason.trim(), ...(type === 'IN' && costGross !== '' && { costGross: Number(costGross) }) },
       {
         onSuccess: (result) => {
           const orders = result.receivedAgainst.map((r) => `${formatOrderCode(r.orderNumber)} (${ORDER_STATUS_LABELS[r.status].toLowerCase()})`).join(', ');
@@ -55,6 +69,7 @@ export function MovementForm({ productId, currentStock }: { productId: string; c
           );
           setQuantity('1');
           setReason(REASONS[type][0] ?? '');
+          setCostGross(defaultCost);
         },
       },
     );
@@ -112,6 +127,18 @@ export function MovementForm({ productId, currentStock }: { productId: string; c
           />
         </div>
       </div>
+
+      {type === 'IN' && (
+        <div>
+          <label htmlFor="mv-cost" className="mb-1 block text-sm font-semibold">
+            Precio bruto por unidad <span className="font-normal text-muted">(el «valor unitario» de la factura, antes del descuento)</span>
+          </label>
+          <MoneyInput id="mv-cost" className="sm:!w-48" value={costGross} onChange={setCostGross} />
+          {preview && (
+            <p className={`mt-1 text-sm ${preview.effect === 'same' ? 'text-muted' : 'font-semibold text-warn'}`}>{arrivalMessage(preview, arrival)}</p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2" aria-label="Motivos frecuentes">
         {REASONS[type].map((r) => (

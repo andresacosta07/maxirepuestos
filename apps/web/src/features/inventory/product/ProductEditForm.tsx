@@ -294,6 +294,12 @@ export function ProductEditForm({ p, formId, onStatus, onSaved }: Props) {
           />
         </Panel>
 
+        {s.costGross !== init.costGross && p.stockOnHand > 0 && (
+          <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm">
+            Cambiar el precio bruto aquí <strong>corrige el costo</strong> de las {p.stockOnHand} unidades en stock. Si llegó mercancía con otro precio,
+            regístrala al recibir el pedido (o con una entrada en «Stock y movimientos»): así las unidades viejas conservan su costo.
+          </p>
+        )}
         {problems.length > 0 && dirty && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">Falta revisar: {problems.join(', ')}.</p>}
         {save.isError && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">

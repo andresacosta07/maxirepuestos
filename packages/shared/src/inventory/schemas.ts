@@ -219,8 +219,11 @@ export const stockMovementCreateSchema = z
     type: z.enum(MANUAL_MOVEMENT_TYPES),
     quantity: z.number().int('La cantidad debe ser entera').min(1, 'La cantidad debe ser mayor a 0').max(1_000_000),
     reason: z.string().trim().min(1, 'El motivo es obligatorio').max(200),
+    /** Solo en una ENTRADA (IN): precio bruto por unidad de lo que llegó (vacío = el precio bruto actual del producto). */
+    costGross: z.number().int('Usa pesos enteros, sin decimales').min(1, 'Escribe el precio bruto').max(1_000_000_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.costGross === undefined || v.type === 'IN', { path: ['costGross'], message: 'El precio bruto solo aplica a una entrada de mercancía' });
 export type StockMovementCreateInput = z.infer<typeof stockMovementCreateSchema>;
 
 /** A calendar day in the shop's time zone (America/Bogota), e.g. 2026-11-23. */
@@ -239,7 +242,7 @@ export const movementListQuerySchema = paginationQuerySchema
 export type MovementListQuery = z.infer<typeof movementListQuerySchema>;
 
 /** Where a price change came from. */
-export const PRICE_SOURCES = ['INITIAL', 'DIRECT_EDIT', 'RULE_CHANGE', 'BULK_EDIT', 'IMPORT'] as const;
+export const PRICE_SOURCES = ['INITIAL', 'DIRECT_EDIT', 'RULE_CHANGE', 'BULK_EDIT', 'IMPORT', 'RECEIPT', 'LOT_CHANGE'] as const;
 export type PriceSource = (typeof PRICE_SOURCES)[number];
 
 export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
@@ -248,6 +251,9 @@ export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
   RULE_CHANGE: 'Cambio de configuración',
   BULK_EDIT: 'Edición masiva',
   IMPORT: 'Importación',
+  // Lotes (2026-12-11): llegó mercancía más cara, o se acabó el lote que fijaba el precio.
+  RECEIPT: 'Llegó mercancía con otro costo',
+  LOT_CHANGE: 'Se acabó el lote anterior',
 };
 
 export const priceHistoryListQuerySchema = paginationQuerySchema

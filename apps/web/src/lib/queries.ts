@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MANUAL_MOVEMENT_TYPES, RuleChange, StockStatus } from '@maxi/shared';
+import type { MANUAL_MOVEMENT_TYPES, ProductLot, RuleChange, StockStatus } from '@maxi/shared';
 import { api } from './api';
 import { refreshBusinessData } from './refresh';
 import type {
@@ -130,6 +130,8 @@ export interface MovementInput {
   type: (typeof MANUAL_MOVEMENT_TYPES)[number];
   quantity: number;
   reason: string;
+  /** Solo en una entrada: precio bruto por unidad con el que llegó (lotes, 2026-12-11). */
+  costGross?: number;
 }
 
 export function useRegisterMovement() {
@@ -239,6 +241,13 @@ export const useGlobalPriceHistory = (filters: HistoryFilters, enabled = true) =
     queryFn: () => api.get<Page<PriceHistoryEntry>>(`/price-history?${historyParams(filters, 'source')}`),
     placeholderData: keepPreviousData,
     enabled,
+  });
+
+/** Los lotes del producto (costo de cada llegada; solo administrador). Cuelga de 'product': se refresca con él. */
+export const useProductLots = (productId: string) =>
+  useQuery({
+    queryKey: ['product', productId, 'lots'],
+    queryFn: () => api.get<{ items: ProductLot[] }>(`/products/${productId}/lots`),
   });
 
 export const useProductPriceHistory = (productId: string) =>
@@ -398,11 +407,14 @@ export function useReceiveOrder() {
       id,
       lines,
       extraLines = [],
+      freight = 0,
     }: {
       id: string;
-      lines: Array<{ lineId: string; quantity: number; closeRest?: boolean }>;
-      extraLines?: Array<{ productId: string; quantity: number }>;
-    }) => api.postJson<OrderDetail>(`/purchase-orders/${id}/receive`, { lines, extraLines }),
+      lines: Array<{ lineId: string; quantity: number; closeRest?: boolean; costGross?: number }>;
+      extraLines?: Array<{ productId: string; quantity: number; costGross?: number }>;
+      /** Flete sin IVA (0 = no cobraron). */
+      freight?: number;
+    }) => api.postJson<OrderDetail>(`/purchase-orders/${id}/receive`, { lines, extraLines, freight }),
     onSuccess: () => refreshBusinessData(client),
   });
 }

@@ -55,24 +55,40 @@ export const purchaseOrderCreateSchema = z
   .refine((v) => unique(v.lines.map((l) => l.productId)), { path: ['lines'], message: 'Hay productos repetidos en el pedido' });
 export type PurchaseOrderCreateInput = z.infer<typeof purchaseOrderCreateSchema>;
 
+/**
+ * Precio BRUTO por unidad con el que llegó la mercancía (el «valor unitario» de la factura del proveedor, antes de su descuento).
+ * Opcional: si no viene, se usa el precio bruto actual del producto. Con él se crea el lote y se calcula el costo real.
+ */
+export const receivedCostGross = z.number().int('Usa pesos enteros, sin decimales').min(1, 'Escribe el precio bruto').max(1_000_000_000);
+
 /** What the supplier delivered per line. More than ordered is fine (the extra only adds stock). `closeRest` = the supplier will not send what is still missing. */
 const receivedLine = z
   .object({
     lineId: id,
     quantity: z.number().int('La cantidad debe ser entera').min(0, 'No puede ser negativa').max(1_000_000),
     closeRest: z.boolean().default(false),
+    costGross: receivedCostGross.optional(),
   })
   .strict();
 
 /** A product that arrived but was not in the order (it is added to it already received). */
-const extraLine = z.object({ productId: id, quantity }).strict();
+const extraLine = z.object({ productId: id, quantity, costGross: receivedCostGross.optional() }).strict();
 
 export const purchaseOrderReceiveSchema = z
   .object({
     lines: z.array(receivedLine).max(300).default([]),
     extraLines: z.array(extraLine).max(50).default([]),
+    /**
+     * Flete de la factura, SIN IVA (2026-12-11, decisión del usuario; a veces no lo cobran: vacío o 0). Se suma con su IVA a la
+     * factura del pedido y cuenta como gasto del día en el cierre de caja.
+     */
+    freight: z.number().int('Usa pesos enteros, sin decimales').min(0, 'No puede ser negativo').max(100_000_000).default(0),
   })
   .strict()
+  .refine((v) => v.freight === 0 || v.lines.some((l) => l.quantity > 0) || v.extraLines.length > 0, {
+    path: ['freight'],
+    message: 'El flete va con la mercancía que llegó: registra al menos un producto recibido',
+  })
   .refine((v) => unique(v.lines.map((l) => l.lineId)), { path: ['lines'], message: 'Hay líneas repetidas' })
   .refine((v) => unique(v.extraLines.map((l) => l.productId)), { path: ['extraLines'], message: 'Hay productos repetidos' })
   .refine((v) => v.lines.some((l) => l.quantity > 0 || l.closeRest) || v.extraLines.length > 0, {

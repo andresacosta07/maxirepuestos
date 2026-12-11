@@ -170,6 +170,7 @@ function MonthBody({ view, accounts, overviewToday }: { view: MonthView; account
             <Row label="Almuerzos" value={f.expensesLunch} minus />
             <Row label="Comisiones y cargos" value={f.expensesFees} minus />
             <Row label="Arriendo y servicios pagados" value={f.expensesBills} minus />
+            <Row label="Fletes de mercancía recibida" value={f.expensesFreight} minus />
             <div className="flex items-center justify-between gap-3 py-1">
               <dt className="text-muted">Descuadre del mes</dt>
               <dd>

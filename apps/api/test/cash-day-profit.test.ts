@@ -123,7 +123,7 @@ describe('ganancia del día en el cierre de caja', () => {
 
   it('con el día abierto los gastos son los registrados; al cerrar suman el almuerzo y el descuadre', async () => {
     const open = await day();
-    assert.deepEqual(open.profit.expenses, { expensesMisc: 2000, expensesLunch: 0, expensesFees: 0, expensesBills: 0, discrepancy: 0 });
+    assert.deepEqual(open.profit.expenses, { expensesMisc: 2000, expensesLunch: 0, expensesFees: 0, expensesBills: 0, expensesFreight: 0, discrepancy: 0 });
 
     // Se cuenta lo esperado, salvo 3.000 que faltan en el efectivo.
     const mechanic = open.mechanics.reduce((sum, m) => sum + m.amount, 0);
@@ -138,7 +138,14 @@ describe('ganancia del día en el cierre de caja', () => {
 
     const closed = await day();
     assert.equal(closed.status, 'CLOSED');
-    assert.deepEqual(closed.profit.expenses, { expensesMisc: 2000, expensesLunch: 10000, expensesFees: 0, expensesBills: 0, discrepancy: -3000 });
+    assert.deepEqual(closed.profit.expenses, {
+      expensesMisc: 2000,
+      expensesLunch: 10000,
+      expensesFees: 0,
+      expensesBills: 0,
+      expensesFreight: 0,
+      discrepancy: -3000,
+    });
     assert.deepEqual(closed.profit.totals, open.profit.totals, 'cerrar no cambia la ganancia de las ventas');
     assert.equal(dayUtility(closed.profit.totals, closed.profit.expenses), 215001 - 2000 - 10000 - 3000);
 

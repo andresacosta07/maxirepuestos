@@ -83,7 +83,14 @@ describe('ganancia línea por línea (cierre del día)', () => {
 
 describe('utilidad del día (la misma fórmula del mes)', () => {
   const totals = buildProfitDetail([shop, marketplace]).totals;
-  const expenses: PeriodExpenses = { expensesMisc: 2_000, expensesLunch: 10_000, expensesFees: 5_000, expensesBills: 150_000, discrepancy: -3_000 };
+  const expenses: PeriodExpenses = {
+    expensesMisc: 2_000,
+    expensesLunch: 10_000,
+    expensesFees: 5_000,
+    expensesBills: 150_000,
+    expensesFreight: 0,
+    discrepancy: -3_000,
+  };
 
   it('los repuestos comprados por fuera van con los de segunda y su compra no es gasto', () => {
     const figures = periodFigures(totals, expenses);

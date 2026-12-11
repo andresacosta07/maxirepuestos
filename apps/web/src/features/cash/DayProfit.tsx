@@ -215,6 +215,8 @@ function UtilityCard({ view, pending }: { view: DayView; pending: PendingClose }
         <FigureRow label={open && pending.lunch > 0 ? 'Almuerzos (al cerrar)' : 'Almuerzos'} value={lunch} minus />
         <FigureRow label="Comisiones y cargos" value={expenses.expensesFees} minus />
         <FigureRow label="Arriendo y servicios pagados" value={expenses.expensesBills} minus />
+        {/* Fletes de la mercancía que llegó hoy, con IVA (se pagan con la factura del proveedor). */}
+        <FigureRow label="Fletes de mercancía recibida" value={expenses.expensesFreight} minus />
         <div className="flex items-center justify-between gap-3 py-1">
           <dt className="text-muted">{open ? 'Descuadre (según lo contado)' : 'Descuadre del día'}</dt>
           <dd>

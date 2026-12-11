@@ -22,7 +22,7 @@ const profit = (lines: Partial<DayProfit['lines']>): DayProfit => ({
   commissions: [],
   totals,
   salesCount: 1,
-  expenses: { expensesMisc: 0, expensesLunch: 0, expensesFees: 0, expensesBills: 0, discrepancy: 0 },
+  expenses: { expensesMisc: 0, expensesLunch: 0, expensesFees: 0, expensesBills: 0, expensesFreight: 0, discrepancy: 0 },
 });
 
 describe('ganancia del día en la pantalla', () => {

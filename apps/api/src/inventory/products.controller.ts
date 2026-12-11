@@ -96,6 +96,12 @@ export class ProductsController {
     return this.stock.list({ ...query, productId: id });
   }
 
+  /** Los lotes del producto (con costos: solo administrador, como toda la ruta /products). */
+  @Get(':id/lots')
+  lots(@Param('id', idPipe) id: string) {
+    return this.stock.lots(id);
+  }
+
   @Get(':id/price-history')
   priceHistory(@Param('id', idPipe) id: string, @Query(pagePipe) query: PaginationQuery) {
     return this.products.priceHistory(id, query);

@@ -119,6 +119,7 @@ export interface MonthFiguresView {
   expensesLunch: number;
   expensesFees: number;
   expensesBills: number;
+  expensesFreight: number;
   expenses: number;
   discrepancy: number;
 }

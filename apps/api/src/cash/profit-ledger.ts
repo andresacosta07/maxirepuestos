@@ -77,7 +77,7 @@ async function salesBetween(db: Db, first: string, last: string): Promise<Profit
 
 /**
  * Los gastos registrados en el período que restan de la utilidad: gastos varios, almuerzos, comisiones y cargos, arriendo y
- * servicios pagados, y el descuadre. Una factura de proveedor NO es gasto (se paga con el costo de lo vendido); el pago al
+ * servicios pagados, fletes de la mercancía recibida y el descuadre. Una factura de proveedor NO es gasto (se paga con el costo de lo vendido); el pago al
  * mecánico tampoco (su mitad ya no está en la ganancia) ni la compra de un repuesto por fuera (ya está descontada en su ganancia).
  */
 async function expensesBetween(db: Db, first: string, last: string): Promise<PeriodExpenses> {
@@ -89,7 +89,10 @@ async function expensesBetween(db: Db, first: string, last: string): Promise<Per
   const kinds = new Map((await db.payable.findMany({ where: { id: { in: payableIds } }, select: { id: true, kind: true } })).map((p) => [p.id, p.kind]));
 
   const total = (predicate: (e: (typeof entries)[number]) => boolean) => entries.filter(predicate).reduce((sum, e) => sum + Math.abs(e.amount), 0);
+  // Fletes de la mercancía recibida (2026-12-11): gasto del día en que llegó; la plata sale al pagar la factura (que no es gasto).
+  const freight = await db.purchaseFreight.aggregate({ where: { day: { gte: first, lte: last } }, _sum: { amount: true } });
   return {
+    expensesFreight: freight._sum.amount ?? 0,
     expensesMisc: total((e) => e.type === 'EXPENSE'),
     expensesLunch: total((e) => e.type === 'LUNCH'),
     expensesFees: total((e) => e.type === 'FEE'),

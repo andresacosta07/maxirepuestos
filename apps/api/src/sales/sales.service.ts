@@ -330,27 +330,6 @@ export class SalesService {
               channel: input.channel,
               commission: input.channel === 'MERCADO_LIBRE' ? input.commission : 0,
               status: saleStatusFor(totals.total, paidTotal),
-              lines: {
-                create: input.lines.map((line) => {
-                  const product = line.type === 'PRODUCT' ? products.get(line.productId) : undefined;
-                  const amount = lineTotal(line);
-                  return {
-                    type: line.type,
-                    productId: product?.id,
-                    description: line.type === 'PRODUCT' ? label(products.get(line.productId)!) : line.description,
-                    quantity: line.type === 'LABOR' ? 1 : line.quantity,
-                    unitPrice: line.unitPrice,
-                    lineTotal: amount,
-                    // PRODUCT: el costo del repuesto al venderlo. OUTSIDE_PART: lo que costó la compra (por unidad).
-                    unitCost: line.type === 'OUTSIDE_PART' ? line.unitCost : (product?.costWithIva ?? null),
-                    listPrice: product?.salePrice ?? null,
-                    purchaseAccountId: line.type === 'OUTSIDE_PART' ? line.purchaseAccountId : null,
-                    mechanicShare: line.type === 'LABOR' ? splitLabor(amount).mechanic : 0,
-                    // El libro fiscal conserva cómo era el producto CUANDO se vendió.
-                    fiscalBook: product?.fiscalBook ?? false,
-                  };
-                }),
-              },
               // En Mercado Libre el pago (único) llega menos la comisión del marketplace.
               payments: {
                 create: input.payments.map((p) => ({
@@ -364,17 +343,42 @@ export class SalesService {
             select: { id: true },
           });
 
-          // Los repuestos salen del stock por el kardex, en esta misma transacción.
+          // Línea por línea, en orden: los repuestos salen del stock por el kardex (en esta misma transacción) y la línea guarda el
+          // costo REAL de lo que salió, del lote más antiguo primero (lotes, 2026-12-11). Las líneas son de solo inserción: por eso
+          // se crean después de descontar el stock.
           for (const line of input.lines) {
-            if (line.type !== 'PRODUCT') continue;
-            await this.stock.applyMovement(tx, {
-              productId: line.productId,
-              type: 'OUT',
-              quantity: line.quantity,
-              reason: `Venta ${code}`,
-              userId: user.id,
-              referenceType: 'SALE',
-              referenceId: sale.id,
+            const product = line.type === 'PRODUCT' ? products.get(line.productId) : undefined;
+            let unitCost: number | null = line.type === 'OUTSIDE_PART' ? line.unitCost : null;
+            if (line.type === 'PRODUCT') {
+              const out = await this.stock.applyMovement(tx, {
+                productId: line.productId,
+                type: 'OUT',
+                quantity: line.quantity,
+                reason: `Venta ${code}`,
+                userId: user.id,
+                referenceType: 'SALE',
+                referenceId: sale.id,
+              });
+              unitCost = out.unitCost;
+            }
+            const amount = lineTotal(line);
+            await tx.saleLine.create({
+              data: {
+                saleId: sale.id,
+                type: line.type,
+                productId: product?.id,
+                description: line.type === 'PRODUCT' ? label(products.get(line.productId)!) : line.description,
+                quantity: line.type === 'LABOR' ? 1 : line.quantity,
+                unitPrice: line.unitPrice,
+                lineTotal: amount,
+                // PRODUCT: el costo de lo que salió de los lotes. OUTSIDE_PART: lo que costó la compra (por unidad).
+                unitCost,
+                listPrice: product?.salePrice ?? null,
+                purchaseAccountId: line.type === 'OUTSIDE_PART' ? line.purchaseAccountId : null,
+                mechanicShare: line.type === 'LABOR' ? splitLabor(amount).mechanic : 0,
+                // El libro fiscal conserva cómo era el producto CUANDO se vendió.
+                fiscalBook: product?.fiscalBook ?? false,
+              },
             });
           }
 

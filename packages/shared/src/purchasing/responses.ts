@@ -78,6 +78,13 @@ export interface OrderLine {
   stockMin: number;
   targetStock: number;
   stockStatus: StockStatus;
+  /** Para la vista previa al recibir (lotes, 2026-12-11): lo que hoy fija el precio de venta del producto. Solo administrador. */
+  categoryId: string;
+  /** Proveedor DEL PRODUCTO (su descuento es el que aplica; null = sin proveedor, 0 %). */
+  productSupplierId: string | null;
+  ownMarginPct: number | null;
+  currentCostGross: number | null;
+  salePrice: number;
 }
 
 export interface OrderDetail {

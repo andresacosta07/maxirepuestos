@@ -52,7 +52,7 @@ const day = (over: Partial<DayView> = {}): DayView => ({
     commissions: [],
     totals: { productsProfit: 0, usedParts: 0, outsideParts: 0, laborShop: 0, commission: 0, gross: 0, real: 0 },
     salesCount: 0,
-    expenses: { expensesMisc: 0, expensesLunch: 0, expensesFees: 0, expensesBills: 0, discrepancy: 0 },
+    expenses: { expensesMisc: 0, expensesLunch: 0, expensesFees: 0, expensesBills: 0, expensesFreight: 0, discrepancy: 0 },
   },
   closed: null,
   ...over,
