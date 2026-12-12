@@ -77,7 +77,7 @@ async function salesBetween(db: Db, first: string, last: string): Promise<Profit
 
 /**
  * Los gastos registrados en el período que restan de la utilidad: gastos varios, almuerzos, comisiones y cargos, arriendo y
- * servicios pagados, fletes de la mercancía recibida y el descuadre. Una factura de proveedor NO es gasto (se paga con el costo de lo vendido); el pago al
+ * servicios pagados, fletes de la mercancía y el descuadre. Una factura de proveedor NO es gasto (se paga con el costo de lo vendido); el pago al
  * mecánico tampoco (su mitad ya no está en la ganancia) ni la compra de un repuesto por fuera (ya está descontada en su ganancia).
  */
 async function expensesBetween(db: Db, first: string, last: string): Promise<PeriodExpenses> {
@@ -89,14 +89,40 @@ async function expensesBetween(db: Db, first: string, last: string): Promise<Per
   const kinds = new Map((await db.payable.findMany({ where: { id: { in: payableIds } }, select: { id: true, kind: true } })).map((p) => [p.id, p.kind]));
 
   const total = (predicate: (e: (typeof entries)[number]) => boolean) => entries.filter(predicate).reduce((sum, e) => sum + Math.abs(e.amount), 0);
-  // Fletes de la mercancía recibida (2026-12-11): gasto del día en que llegó; la plata sale al pagar la factura (que no es gasto).
-  const freight = await db.purchaseFreight.aggregate({ where: { day: { gte: first, lte: last } }, _sum: { amount: true } });
+  const billIds = entries.flatMap((e) => (e.type === 'BILL_PAYMENT' && e.payableId ? [e.payableId] : []));
   return {
-    expensesFreight: freight._sum.amount ?? 0,
+    expensesFreight: await freightBetween(db, first, last, billIds),
     expensesMisc: total((e) => e.type === 'EXPENSE'),
     expensesLunch: total((e) => e.type === 'LUNCH'),
     expensesFees: total((e) => e.type === 'FEE'),
     expensesBills: total((e) => e.type === 'BILL_PAYMENT' && kinds.get(e.payableId ?? '') !== 'SUPPLIER_INVOICE'),
     discrepancy: entries.filter((e) => e.type === 'DISCREPANCY').reduce((sum, e) => sum + e.amount, 0),
   };
+}
+
+/**
+ * Fletes de la mercancía que son gasto en el período (2026-12-12, decisión del usuario): el día del pago que dejó PAGADA la factura
+ * del pedido que los lleva (de contado o a crédito; si se anula ese pago, la factura se reabre y el flete deja de contar). Sin
+ * factura (`payableId` NULL: contado pagado en un mes ya cerrado), el día en que llegó la mercancía.
+ * `billIds` = facturas con pagos en el período: solo esas pueden haber quedado pagadas en él.
+ */
+async function freightBetween(db: Db, first: string, last: string, billIds: readonly string[]): Promise<number> {
+  const withoutBill = await db.purchaseFreight.aggregate({ where: { payableId: null, day: { gte: first, lte: last } }, _sum: { amount: true } });
+  const freights = await db.purchaseFreight.findMany({
+    where: { payableId: { in: [...new Set(billIds)] } },
+    select: { amount: true, payableId: true },
+  });
+  if (freights.length === 0) return withoutBill._sum.amount ?? 0;
+
+  const ids = [...new Set(freights.flatMap((f) => (f.payableId ? [f.payableId] : [])))];
+  const paid = new Set((await db.payable.findMany({ where: { id: { in: ids }, status: 'PAID' }, select: { id: true } })).map((p) => p.id));
+  // El día en que quedó pagada = el de su último pago vigente (de cualquier fecha: un abono anterior no la saldó).
+  const lastPayment = await db.cashEntry.groupBy({
+    by: ['payableId'],
+    where: { payableId: { in: [...paid] }, type: 'BILL_PAYMENT', voidedAt: null },
+    _max: { day: true },
+  });
+  const paidInPeriod = new Set(lastPayment.flatMap((p) => (p.payableId && p._max.day && p._max.day >= first && p._max.day <= last ? [p.payableId] : [])));
+  const withBill = freights.reduce((sum, f) => sum + (f.payableId && paidInPeriod.has(f.payableId) ? f.amount : 0), 0);
+  return (withoutBill._sum.amount ?? 0) + withBill;
 }

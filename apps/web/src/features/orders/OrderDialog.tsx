@@ -327,8 +327,17 @@ function OrderBody({ order, initialTab }: { order: OrderDetail; initialTab?: Ord
             </label>
             <MoneyInput id="r-freight" className="sm:!w-48" value={freight} onChange={setFreight} placeholder="Sin flete" />
             <p className="mt-1 text-xs text-muted">
-              Si no cobraron flete, déjalo vacío. El flete paga IVA, se suma a la factura del proveedor y cuenta como <strong>gasto de hoy</strong> en el cierre
-              de caja.
+              Si no cobraron flete, déjalo vacío. El flete paga IVA.{' '}
+              {order.prepaid ? (
+                <>
+                  Como el pedido es de contado, ya va en lo que se pagó: no se crea otra factura y se resta de la utilidad del{' '}
+                  <strong>día en que se pagó el pedido</strong>.
+                </>
+              ) : (
+                <>
+                  Se suma a la factura del proveedor y se resta de la utilidad el <strong>día en que pagues esa factura</strong>.
+                </>
+              )}
             </p>
           </div>
           <dl className="tabular text-sm" aria-label="Total de la factura">

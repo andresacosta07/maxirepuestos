@@ -28,7 +28,7 @@ import {
 } from '@maxi/shared';
 import { ActorService } from '../auth/actor.service';
 import { AuditService } from '../audit/audit.service';
-import { assertRegisterOpen, today } from '../cash/cash-rules';
+import { assertRegisterOpen, closedMonthOf, today } from '../cash/cash-rules';
 import { guarded } from '../common/prisma-errors';
 import { productRefs } from '../inventory/product-helpers';
 import { PRODUCT_SELECT, serializeProduct, type ProductRow } from '../inventory/product-serializer';
@@ -469,8 +469,12 @@ export class PurchasingService {
           throw new UnprocessableEntityException(`El pedido ${code} ya está "${ORDER_STATUS_LABELS[order.status as OrderStatus]}" y no admite más entradas`);
         }
 
-        // El flete es gasto de HOY: con la caja de hoy cerrada quedaría por fuera de su cierre.
-        if (input.freight > 0) await assertRegisterOpen(tx, 'FREIGHT');
+        // El flete es gasto el día en que queda pagada la factura del pedido (2026-12-12, decisión del usuario). De contado ya iba
+        // en lo que se pagó al pedir: no se suma a nada. Si ese pago es de un mes ya cerrado, cuenta HOY (el mes no se reescribe) y
+        // entonces la caja de hoy debe estar abierta.
+        const prepaidBill = input.freight > 0 ? await this.prepaidBillOf(tx, id) : null;
+        const freightToday = prepaidBill !== null && prepaidBill.paidOnClosedMonth;
+        if (freightToday) await assertRegisterOpen(tx, 'FREIGHT');
         const rules = await this.pricing.loadRuleSet(tx);
         // Lo que llegó, como renglones de la factura del proveedor (para sumar a la deuda su total EXACTO, con flete e IVA).
         const invoiceLines: InvoiceLine[] = [];
@@ -521,21 +525,27 @@ export class PurchasingService {
           await arrived(item.productId, item.quantity, item.costGross, `Recepción pedido ${code} (producto agregado)`);
         }
 
-        // La factura del pedido: mercancía con descuento e IVA, y aparte el flete con su IVA (gasto del día).
+        // La factura del pedido: mercancía con descuento e IVA y, a crédito, el flete con su IVA.
         const ivaPct = rules.general.ivaPct;
         const goods = invoiceTotals(invoiceLines, 0, ivaPct).total;
         const freightIvaValue = input.freight > 0 ? invoiceTotals(invoiceLines, input.freight, ivaPct).total - goods - input.freight : 0;
         await addToOrderBill(tx, { orderId: id, orderNumber: order.number, amount: goods, userId, whenLocked: 'skip' });
         if (input.freight > 0) {
           const amount = input.freight + freightIvaValue;
-          await tx.purchaseFreight.create({ data: { purchaseOrderId: id, day: today(), freight: input.freight, iva: freightIvaValue, amount, userId } });
-          await addToOrderBill(tx, {
-            orderId: id,
-            orderNumber: order.number,
-            amount,
-            userId,
-            whenLocked: 'separate',
-            separateDescription: `FLETE PEDIDO ${code}`,
+          const payableId = prepaidBill
+            ? freightToday
+              ? null
+              : prepaidBill.id
+            : await addToOrderBill(tx, {
+                orderId: id,
+                orderNumber: order.number,
+                amount,
+                userId,
+                whenLocked: 'separate',
+                separateDescription: `FLETE PEDIDO ${code}`,
+              });
+          await tx.purchaseFreight.create({
+            data: { purchaseOrderId: id, day: today(), freight: input.freight, iva: freightIvaValue, amount, payableId, userId },
           });
         }
         await refreshOrderStatus(tx, id);
@@ -555,6 +565,20 @@ export class PurchasingService {
         return this.read(tx, id);
       }),
     );
+  }
+
+  /** La factura «(DE CONTADO)» vigente del pedido (null si es a crédito) y si quedó pagada en un mes ya cerrado. */
+  private async prepaidBillOf(tx: Prisma.TransactionClient, orderId: string): Promise<{ id: string; paidOnClosedMonth: boolean } | null> {
+    const bills = await tx.payable.findMany({
+      where: { purchaseOrderId: orderId, status: { not: 'VOID' } },
+      select: { id: true, description: true, status: true },
+    });
+    const bill = bills.find((b) => isPrepaidBill(b.description));
+    if (!bill) return null;
+    if (bill.status !== 'PAID') return { id: bill.id, paidOnClosedMonth: false };
+    const last = await tx.cashEntry.aggregate({ where: { payableId: bill.id, type: 'BILL_PAYMENT', voidedAt: null }, _max: { day: true } });
+    const day = last._max.day;
+    return { id: bill.id, paidOnClosedMonth: day !== null && (await closedMonthOf(tx, day)) !== null };
   }
 
   /** Cancela lo que no ha llegado. Lo ya recibido se queda en el stock. */

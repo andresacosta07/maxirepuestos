@@ -14,10 +14,12 @@ const TODAY = bogotaDay(new Date());
 /**
  * Recepción con la factura FEM 482440 de ABIN (2026-12-11, decisión del usuario): 7 renglones con 20 % de descuento, flete de
  * 32.000 (que también paga IVA) y total 842.806. La cuenta por pagar queda con el total EXACTO de la factura y el flete con su IVA
- * (38.080) es gasto del día en el cierre de caja (y del mes), sin mover plata.
+ * (38.080) es gasto en la utilidad (día y mes) el día en que queda PAGADA la factura del pedido que lo lleva (2026-12-12, decisión
+ * del usuario): a crédito, cuando se termina de pagar; de contado, el día en que se pagó el pedido (sin crear otra factura).
  */
 describe('recepción con flete (factura de ABIN)', () => {
   let app: TestApp;
+  let cash: string;
   // [valor unitario de la factura, cantidad]
   const ABIN: Array<[number, number]> = [
     [103140, 1],
@@ -32,21 +34,24 @@ describe('recepción con flete (factura de ABIN)', () => {
   before(async () => {
     app = await startTestApp();
     await app.prisma.pricingRule.create({ data: { supplierId: app.ids.supplier, discountPct: 0.2 } });
-    const cash = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name: 'Efectivo' } })).id;
-    const setup = await app.request('POST', '/cash/setup', { openingDate: TODAY, lunchAmount: 10000, balances: [{ accountId: cash, amount: 1000000 }] });
+    cash = (await app.prisma.paymentAccount.findFirstOrThrow({ where: { name: 'Efectivo' } })).id;
+    const setup = await app.request('POST', '/cash/setup', { openingDate: TODAY, lunchAmount: 10000, balances: [{ accountId: cash, amount: 5000000 }] });
     assert.equal(setup.status, 201, JSON.stringify(setup.body));
   });
   after(async () => {
     await app.close();
   });
 
-  /** Un pedido a ABIN con los 7 productos de la factura (pedidos al precio viejo de 100.000). */
-  const abinOrder = async () => {
+  const freightToday = async () => (await app.request<DayView>('GET', `/cash/days/${TODAY}`)).body.profit.expenses.expensesFreight;
+
+  /** Un pedido a ABIN con los 7 productos de la factura (pedidos al precio viejo de 100.000); `prepayment` = de contado. */
+  const abinOrder = async (prepayment?: { amount: number; payFromAccountId?: string }) => {
     const products = [];
     for (const [, quantity] of ABIN) products.push({ product: await createProduct(app, { supplierId: app.ids.supplier, costGross: 100000 }), quantity });
     const order = await app.request<OrderBody>('POST', '/purchase-orders', {
       supplierId: app.ids.supplier,
       lines: products.map((p) => ({ productId: p.product.id, quantity: p.quantity })),
+      ...(prepayment && { prepayment }),
     });
     assert.equal(order.status, 201, JSON.stringify(order.body));
     const lines = products.map((p, i) => ({
@@ -57,7 +62,7 @@ describe('recepción con flete (factura de ABIN)', () => {
     return { order: order.body, lines };
   };
 
-  it('la cuenta por pagar queda con el total exacto de la factura y el flete es gasto del día', async () => {
+  it('a crédito: la factura queda con el total exacto y el flete es gasto el día en que se paga (si se anula el pago, ya no)', async () => {
     const { order, lines } = await abinOrder();
     const res = await app.request('POST', `/purchase-orders/${order.id}/receive`, { lines, freight: 32000 });
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -67,14 +72,81 @@ describe('recepción con flete (factura de ABIN)', () => {
     assert.equal(bills[0]?.amount, 842806);
 
     const freight = await app.prisma.purchaseFreight.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
-    assert.deepEqual([freight.freight, freight.iva, freight.amount, freight.day], [32000, 6080, 38080, TODAY]);
+    assert.deepEqual([freight.freight, freight.iva, freight.amount, freight.day, freight.payableId], [32000, 6080, 38080, TODAY, bills[0]?.id]);
 
-    // El flete no mueve plata hoy: es gasto del día en la utilidad (la factura se paga después y no es gasto).
-    const day = (await app.request<DayView>('GET', `/cash/days/${TODAY}`)).body;
-    assert.equal(day.profit.expenses.expensesFreight, 38080);
+    // Recibir no mueve plata ni es gasto todavía: la factura está por pagar.
+    assert.equal(await app.prisma.cashEntry.count(), 0);
+    assert.equal(await freightToday(), 0);
+
+    // Un abono no la deja pagada: aún no cuenta.
+    const bill = bills[0]?.id ?? '';
+    assert.equal((await app.request('POST', `/payables/${bill}/pay`, { accountId: cash, amount: 400000 })).status, 200);
+    assert.equal(await freightToday(), 0);
+    // Saldada: el flete es gasto de hoy en el día y en el mes (la factura en sí no es gasto).
+    const settle = await app.request('POST', `/payables/${bill}/pay`, { accountId: cash, amount: 442806, settle: true });
+    assert.equal(settle.status, 200, JSON.stringify(settle.body));
+    assert.equal(await freightToday(), 38080);
     const month = (await app.request<MonthView>('GET', `/cash/months/${TODAY.slice(0, 7)}`)).body;
     assert.equal(month.figures.expensesFreight, 38080);
-    assert.equal(await app.prisma.cashEntry.count(), 0);
+    assert.equal(month.figures.expensesBills, 0);
+
+    // Se anula el pago que la saldó: vuelve a quedar por pagar y el flete deja de contar.
+    const last = await app.prisma.cashEntry.findFirstOrThrow({ where: { payableId: bill, amount: -442806 } });
+    assert.equal((await app.request('POST', `/payables/payments/${last.id}/void`, { reason: 'Prueba' })).status, 200);
+    assert.equal(await freightToday(), 0);
+  });
+
+  it('de contado: no crea otra factura y el flete cuenta el día en que se pagó el pedido', async () => {
+    const before = await freightToday();
+    const { order, lines } = await abinOrder({ amount: 880000, payFromAccountId: cash });
+    const res = await app.request('POST', `/purchase-orders/${order.id}/receive`, { lines, freight: 32000 });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+
+    const bills = await app.prisma.payable.findMany({ where: { purchaseOrderId: order.id } });
+    assert.equal(bills.length, 1, 'solo la factura de contado');
+    assert.deepEqual([bills[0]?.amount, bills[0]?.status], [880000, 'PAID']);
+    const freight = await app.prisma.purchaseFreight.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
+    assert.equal(freight.payableId, bills[0]?.id);
+    assert.equal(await freightToday(), before + 38080);
+  });
+
+  it('de contado sin pagar: el flete espera al pago del pedido', async () => {
+    const before = await freightToday();
+    const { order, lines } = await abinOrder({ amount: 880000 });
+    assert.equal((await app.request('POST', `/purchase-orders/${order.id}/receive`, { lines, freight: 32000 })).status, 200);
+    assert.equal(await app.prisma.payable.count({ where: { purchaseOrderId: order.id } }), 1);
+    assert.equal(await freightToday(), before);
+    const bill = await app.prisma.payable.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
+    assert.equal((await app.request('POST', `/payables/${bill.id}/pay`, { accountId: cash, amount: 880000, settle: true })).status, 200);
+    assert.equal(await freightToday(), before + 38080);
+  });
+
+  /** Un pedido de contado cuya factura se pagó en un mes que ya está cerrado. */
+  const prepaidOnClosedMonth = async () => {
+    const order = await abinOrder({ amount: 880000 });
+    const bill = await app.prisma.payable.findFirstOrThrow({ where: { purchaseOrderId: order.order.id } });
+    const user = (await app.prisma.user.findFirstOrThrow({ where: { role: 'ADMIN' } })).id;
+    await app.prisma.cashEntry.create({
+      data: { day: '2026-01-15', type: 'BILL_PAYMENT', accountId: cash, amount: -880000, source: 'MANUAL', payableId: bill.id, createdById: user },
+    });
+    await app.prisma.payable.update({ where: { id: bill.id }, data: { status: 'PAID', paidTotal: 880000 } });
+    const zero = { productsProfit: 0, usedParts: 0, laborShop: 0, commissions: 0, expenses: 0, discrepancy: 0, utility: 0 };
+    const payouts = { investmentKept: 0, sellerPay: 0, mechanicBonus: 0, ownerPay: 0 };
+    await app.prisma.monthClose.upsert({
+      where: { month: '2026-01' },
+      update: {},
+      create: { month: '2026-01', status: 'CLOSED', day: '2026-01-31', ...zero, ...payouts },
+    });
+    return order;
+  };
+
+  it('de contado pagado en un mes cerrado: el flete cuenta hoy (el mes cerrado no cambia)', async () => {
+    const before = await freightToday();
+    const { order, lines } = await prepaidOnClosedMonth();
+    assert.equal((await app.request('POST', `/purchase-orders/${order.id}/receive`, { lines, freight: 32000 })).status, 200);
+    const freight = await app.prisma.purchaseFreight.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
+    assert.equal(freight.payableId, null);
+    assert.equal(await freightToday(), before + 38080);
   });
 
   it('sin flete, la factura es la mercancía con su IVA y no hay gasto', async () => {
@@ -107,13 +179,21 @@ describe('recepción con flete (factura de ABIN)', () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const freightBill = await app.prisma.payable.findFirstOrThrow({ where: { purchaseOrderId: order.id, description: { startsWith: 'FLETE' } } });
     assert.equal(freightBill.amount, 11900);
+    const freight = await app.prisma.purchaseFreight.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
+    assert.equal(freight.payableId, freightBill.id);
   });
 
   // Va de último: el día cerrado no se puede borrar (trigger).
-  it('con la caja de hoy cerrada no se registra un flete', async () => {
-    const { order, lines } = await abinOrder();
+  it('con la caja de hoy cerrada: a crédito sí se recibe con flete; un flete que contaría hoy, no', async () => {
+    const credit = await abinOrder();
+    const closedMonth = await prepaidOnClosedMonth();
     await app.prisma.cashDay.create({ data: { day: TODAY, status: 'CLOSED', closedAt: new Date() } });
-    const res = await app.request<{ message: string }>('POST', `/purchase-orders/${order.id}/receive`, { lines, freight: 32000 });
+    const ok = await app.request('POST', `/purchase-orders/${credit.order.id}/receive`, { lines: credit.lines, freight: 32000 });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const res = await app.request<{ message: string }>('POST', `/purchase-orders/${closedMonth.order.id}/receive`, {
+      lines: closedMonth.lines,
+      freight: 32000,
+    });
     assert.equal(res.status, 422);
     assert.match(res.body.message, /registrar un flete/);
   });

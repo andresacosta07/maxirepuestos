@@ -29,7 +29,7 @@ export interface MonthFigures {
   expensesFees: number;
   /** Rent, utilities and other bills (supplier invoices are NOT an expense: they are paid with the cost of what was sold). */
   expensesBills: number;
-  /** Fletes de la mercancía recibida, con IVA (2026-12-11): gasto del día en que llegó (la plata sale al pagar la factura). */
+  /** Fletes de la mercancía, con IVA: gasto del día en que queda pagada la factura del pedido que los lleva (2026-12-12). */
   expensesFreight: number;
   /** The month's discrepancies (negative = money was missing). */
   discrepancy: number;

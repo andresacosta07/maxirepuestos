@@ -204,7 +204,17 @@ export function ReceiveOrderDialog({ order, entries, extras = [], freight = 0, i
           {freight > 0 ? (
             <>
               {' '}
-              (incluye flete de {formatCop(freight)} más su IVA, que queda como <strong>gasto de hoy</strong> en el cierre de caja).
+              (incluye flete de {formatCop(freight)} más su IVA, que se resta de la utilidad{' '}
+              {order.prepaid ? (
+                <>
+                  del <strong>día en que se pagó el pedido de contado</strong>; no se crea otra factura)
+                </>
+              ) : (
+                <>
+                  el <strong>día en que pagues la factura</strong>)
+                </>
+              )}
+              .
             </>
           ) : (
             ' (sin flete).'

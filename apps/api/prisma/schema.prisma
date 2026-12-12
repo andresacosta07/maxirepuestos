@@ -306,18 +306,22 @@ model PurchaseOrder {
   @@index([status, createdAt])
 }
 
-/// Flete de una recepción (2026-12-11, decisión del usuario): se suma con su IVA a la factura del pedido y es GASTO del día en que
-/// llegó la mercancía (`day`, Bogotá) en el cierre de caja y del mes. No mueve plata (sale al pagar la factura). Solo inserción.
+/// Flete de una recepción (2026-12-11, decisión del usuario), con su IVA. Es GASTO en la utilidad (cierre del día y del mes) el día en
+/// que queda PAGADA la factura del pedido que lo lleva (2026-12-12): DE CONTADO es la factura del pedido (el flete ya iba en lo
+/// pagado: no se le suma ni se crea otra); A CRÉDITO se le suma a la factura del pedido. No mueve plata por sí mismo. Solo inserción.
 model PurchaseFreight {
   id              String   @id @default(cuid())
   purchaseOrderId String
-  /// Día de Bogotá (YYYY-MM-DD) en que se recibió: el gasto cuenta ese día.
+  /// Día de Bogotá (YYYY-MM-DD) en que se recibió.
   day             String
   /// Flete sin IVA, como viene en la factura.
   freight         Int
   iva             Int
   /// Flete con IVA: lo que se suma a la factura y al gasto.
   amount          Int
+  /// Factura del pedido que lleva el flete. NULL = gasto del día en que llegó (contado pagado en un mes ya cerrado). Sin relación,
+  /// para no reconstruir la tabla.
+  payableId       String?
   userId          String
   createdAt       DateTime @default(now())
 
@@ -325,6 +329,7 @@ model PurchaseFreight {
 
   @@index([day])
   @@index([purchaseOrderId])
+  @@index([payableId])
 }
 
 model PurchaseOrderLine {

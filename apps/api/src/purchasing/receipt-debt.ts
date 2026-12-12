@@ -30,12 +30,13 @@ export async function recordReceiptDebt(tx: Tx, unitCostWithIva: number | null, 
  * Suma `amount` a la factura del pedido: a la automática que siga abierta, o crea una («VALOR ESTIMADO») si el pedido no tiene
  * ninguna. Si el dueño ya hizo (o pagó) la factura del pedido: con `skip` no se toca (la mercancía ya está en ella); con
  * `separate` se crea una factura aparte con `separateDescription` (p. ej. el flete de una recepción posterior).
+ * Devuelve la factura que quedó con el valor (null si no se tocó ninguna).
  */
 export async function addToOrderBill(
   tx: Tx,
   args: { orderId: string; orderNumber: number; amount: number; userId: string; whenLocked: 'skip' | 'separate'; separateDescription?: string },
-): Promise<void> {
-  if (args.amount <= 0) return;
+): Promise<string | null> {
+  if (args.amount <= 0) return null;
   const bills = await tx.payable.findMany({
     where: { purchaseOrderId: args.orderId, status: { not: 'VOID' } },
     select: { id: true, status: true, description: true, amount: true },
@@ -43,12 +44,13 @@ export async function addToOrderBill(
   const automatic = bills.find((b) => b.status === 'OPEN' && b.description.endsWith(ESTIMATED_SUFFIX));
   if (automatic) {
     await tx.payable.update({ where: { id: automatic.id }, data: { amount: automatic.amount + args.amount } });
-    return;
+    return automatic.id;
   }
-  if (bills.length > 0 && args.whenLocked === 'skip') return;
+  if (bills.length > 0 && args.whenLocked === 'skip') return null;
   const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: args.orderId }, select: { supplierId: true } });
   const code = formatOrderCode(args.orderNumber);
-  await tx.payable.create({
+  const created = await tx.payable.create({
+    select: { id: true },
     data: {
       kind: 'SUPPLIER_INVOICE',
       description: bills.length === 0 ? `PEDIDO ${code} ${ESTIMATED_SUFFIX}` : (args.separateDescription ?? `PEDIDO ${code}`),
@@ -59,4 +61,5 @@ export async function addToOrderBill(
       createdById: args.userId,
     },
   });
+  return created.id;
 }
