@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
-import { importConfirmQuerySchema, type ImportConfirmQuery } from '@maxi/shared';
+import { exportQuerySchema, importConfirmQuerySchema, type ImportConfirmQuery, type ProductFilter } from '@maxi/shared';
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ImportsService } from './imports.service';
@@ -19,6 +19,12 @@ export class ImportsController {
   @Get('template.xlsx')
   async template(@Res({ passthrough: true }) res: Response) {
     return sendXlsx(res, await this.imports.template(), 'plantilla-inventario.xlsx');
+  }
+
+  /** Los productos del filtro en la plantilla, para editarlos en Excel y volver a subirlos. */
+  @Get('edit.xlsx')
+  async editFile(@Query(new ZodValidationPipe(exportQuerySchema)) query: ProductFilter, @Res({ passthrough: true }) res: Response) {
+    return sendXlsx(res, await this.imports.editFile(query), 'inventario-para-editar.xlsx');
   }
 
   @HttpCode(200)

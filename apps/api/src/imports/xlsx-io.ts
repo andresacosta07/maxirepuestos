@@ -3,6 +3,7 @@ import { MAX_UNCOMPRESSED_BYTES, MAX_ZIP_ENTRIES, zipUncompressedSize } from './
 import ExcelJS from 'exceljs';
 import {
   IMPORT_COLUMNS,
+  IMPORT_INFO_HEADERS,
   LEGACY_SKIP_SHEETS,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
@@ -52,6 +53,8 @@ const NOT_EXCEL = 'El archivo no es un Excel válido (.xlsx). Descarga la planti
 function plainValue(value: ExcelJS.CellValue): unknown {
   if (value === null || value === undefined) return undefined;
   if (value instanceof Date) return value;
+  // El apóstrofo que las exportaciones ponen ante = + - @ (safeCell) no es parte del dato: el Excel para editar vuelve limpio.
+  if (typeof value === 'string' && /^'[=+\-@]/.test(value)) return value.slice(1);
   if (typeof value !== 'object') return value;
   if ('error' in value) return {};
   if ('result' in value) return plainValue(value.result as ExcelJS.CellValue);
@@ -256,8 +259,14 @@ export interface TemplateLists {
   sides: string[];
 }
 
-/** La plantilla estándar: hoja de productos con listas desplegables, instrucciones y las listas de valores válidos. */
-export async function buildTemplate(templateLists: TemplateLists): Promise<Buffer> {
+/** Una fila del Excel para editar: el valor de cada columna de la plantilla y el precio de venta actual (solo informativo). */
+export type EditRow = Partial<Record<ImportColumnKey, string | number | null>> & { salePrice: number };
+
+/**
+ * La plantilla estándar: hoja de productos con listas desplegables, instrucciones y las listas de valores válidos. Con `rows` es
+ * el Excel PARA EDITAR (2026-12-12): la misma plantilla llena con los productos que hay, más una columna informativa.
+ */
+export async function buildTemplate(templateLists: TemplateLists, rows?: readonly EditRow[]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const products = workbook.addWorksheet(SHEET_NAME);
   const guide = workbook.addWorksheet('Instrucciones');
@@ -266,6 +275,7 @@ export async function buildTemplate(templateLists: TemplateLists): Promise<Buffe
   products.columns = IMPORT_COLUMNS.map((c) => ({ header: c.required ? `${c.header} *` : c.header, key: c.key, width: Math.max(14, c.header.length + 6) }));
   products.getColumn('application').width = 42;
   products.views = [{ state: 'frozen', ySplit: 1 }];
+  if (rows) writeEditRows(products, rows);
   IMPORT_COLUMNS.forEach((c, index) => {
     const column = products.getColumn(index + 1);
     if (TEXT_COLUMNS.has(c.key)) column.numFmt = '@';
@@ -309,6 +319,19 @@ export async function buildTemplate(templateLists: TemplateLists): Promise<Buffe
   guide.getColumn(1).width = 22;
   guide.getColumn(2).width = 14;
   guide.getColumn(3).width = 110;
+  if (rows) {
+    guide.addRow(['Cómo editar los productos']).font = { bold: true, size: 14 };
+    guide.addRow(['• Cambia solo lo que quieras (por ejemplo el PRECIO BRUTO) y sube el archivo en Inventario › Importar desde Excel.']);
+    guide.addRow(['• El SKU identifica cada producto: no lo cambies. Puedes borrar las filas que no vas a tocar.']);
+    guide.addRow(['• Antes de guardar verás qué cambia en cada producto. Las filas sin cambios no se tocan.']);
+    guide.addRow(['• La CATEGORÍA no se cambia desde aquí (se cambia en Editar, porque da un SKU nuevo).']);
+    guide.addRow(['• CANTIDAD es el stock actual: solo se aplica si al confirmar marcas "actualizar stock".']);
+    guide.addRow([
+      '• Cambiar el PRECIO BRUTO corrige el costo de las unidades que ya están en stock. Si el proveedor subió para lo próximo que compres, escribe el precio nuevo al RECIBIR el pedido.',
+    ]);
+    guide.addRow(['• PRECIO DE VENTA ACTUAL es solo informativo (el sistema lo calcula).']);
+    guide.addRow([]);
+  }
   guide.addRow(['Cómo llenar la plantilla']).font = { bold: true, size: 14 };
   guide.addRow(['• Llena la hoja "Productos" desde la fila 2. No cambies los títulos de la fila 1 (el orden sí puede cambiar).']);
   guide.addRow(['• Las columnas con * (rojas) son obligatorias. Las filas con errores NO se importan: recibirás un Excel con el motivo de cada una.']);
@@ -325,6 +348,25 @@ export async function buildTemplate(templateLists: TemplateLists): Promise<Buffe
   for (const c of IMPORT_COLUMNS) guide.addRow([c.header, c.required ? 'Sí' : 'No', c.help]);
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+/** Llena la hoja con los productos y agrega la columna informativa del precio de venta. */
+function writeEditRows(sheet: ExcelJS.Worksheet, rows: readonly EditRow[]): void {
+  const infoColumn = IMPORT_COLUMNS.length + 1;
+  const info = sheet.getCell(1, infoColumn);
+  info.value = `${IMPORT_INFO_HEADERS[0]} (informativo)`;
+  info.font = { bold: true, color: { argb: 'FF555555' } };
+  info.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
+  sheet.getColumn(infoColumn).width = 28;
+  sheet.getColumn(infoColumn).numFmt = '"$" #,##0';
+  rows.forEach((row, index) => {
+    const line = sheet.getRow(index + 2);
+    IMPORT_COLUMNS.forEach((column, i) => {
+      const value = row[column.key];
+      if (value !== undefined && value !== null && value !== '') line.getCell(i + 1).value = typeof value === 'string' ? safeCell(value) : value;
+    });
+    line.getCell(infoColumn).value = row.salePrice;
+  });
 }
 
 // ---------- Reporte de errores ----------

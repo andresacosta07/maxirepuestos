@@ -178,6 +178,15 @@ export function InventoryPage() {
                 download: true,
               },
               {
+                icon: <DownloadIcon size={18} />,
+                label: 'Descargar para editar en Excel',
+                description: hasFilters
+                  ? 'Lo que estás viendo, listo para cambiar (p. ej. el precio bruto) y volver a subir con «Importar desde Excel».'
+                  : 'Todo el inventario, listo para cambiar y volver a subir. Filtra antes (p. ej. por categoría) para bajar solo eso.',
+                href: `/api/imports/edit.xlsx?${filterParams(activeFilters).toString()}`,
+                download: true,
+              },
+              {
                 icon: <LayersIcon size={18} />,
                 label: 'Cambiar stock mínimo',
                 description: hasFilters

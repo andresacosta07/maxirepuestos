@@ -1,12 +1,12 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { MAX_IMPORT_BYTES } from '@maxi/shared';
+import { MAX_IMPORT_BYTES, formatCop } from '@maxi/shared';
 import { Dialog } from '../../components/Dialog';
 import { DownloadIcon, UploadIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
 import { api, downloadBlob } from '../../lib/api';
 import { formatInt } from '../../lib/format';
 import { useConfirmImport, usePreviewImport } from '../../lib/queries';
-import type { ImportIssue } from '../../lib/types';
+import type { ImportChange, ImportIssue } from '../../lib/types';
 
 const ACCEPTED = /\.(xlsx|xlsm)$/i;
 
@@ -41,6 +41,68 @@ function IssueList({ issues, truncated }: { issues: ImportIssue[]; truncated: bo
       </table>
       {truncated && (
         <p className="border-t border-line px-3 py-2 text-xs text-muted">Se muestran los primeros 100. Descarga el Excel de errores para verlos todos.</p>
+      )}
+    </div>
+  );
+}
+
+/** Qué cambia en cada producto existente, antes de guardar (2026-12-12). */
+function ChangeList({ changes, truncated, total }: { changes: ImportChange[]; truncated: boolean; total: number }) {
+  return (
+    <div className="max-h-[22rem] overflow-y-auto rounded-xl border border-line">
+      <table className="w-full text-left text-sm">
+        <thead className="sticky top-0 bg-surface-2 text-xs uppercase text-muted">
+          <tr>
+            <th className="px-3 py-2">Producto</th>
+            <th className="px-3 py-2">Qué cambia</th>
+            <th className="px-3 py-2 text-right">Precio de venta</th>
+          </tr>
+        </thead>
+        <tbody>
+          {changes.map((c) => (
+            <tr key={c.row} className="border-t border-line align-top">
+              <td className="px-3 py-2">
+                <span className="block font-semibold">{c.name}</span>
+                <span className="block text-xs text-muted">
+                  {c.detail} · {c.sku}
+                </span>
+              </td>
+              <td className="px-3 py-2">
+                <ul className="space-y-0.5">
+                  {c.changes.map((f) => (
+                    <li key={f.label}>
+                      <span className="text-muted">{f.label}:</span> <span className="line-through opacity-70">{f.before}</span> → <strong>{f.after}</strong>
+                    </li>
+                  ))}
+                </ul>
+                {c.unitsRevalued > 0 && (
+                  <p className="mt-1 text-xs text-warn">
+                    Corrige el costo de {formatInt(c.unitsRevalued)} {c.unitsRevalued === 1 ? 'unidad' : 'unidades'} en stock.
+                  </p>
+                )}
+              </td>
+              <td className="tabular whitespace-nowrap px-3 py-2 text-right">
+                {c.salePrice ? (
+                  c.salePrice.before === c.salePrice.after ? (
+                    <span className="text-muted">Sigue en {formatCop(c.salePrice.after)}</span>
+                  ) : (
+                    <>
+                      <span className="line-through opacity-70">{formatCop(c.salePrice.before)}</span>
+                      <strong className="block">{formatCop(c.salePrice.after)}</strong>
+                    </>
+                  )
+                ) : (
+                  <span className="text-muted">No cambia</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {truncated && (
+        <p className="border-t border-line px-3 py-2 text-xs text-muted">
+          Se muestran {formatInt(changes.length)} de {formatInt(total)} productos con cambios; al confirmar se guardan todos.
+        </p>
       )}
     </div>
   );
@@ -93,7 +155,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         onSuccess: (r) =>
           r.stopped
             ? toast('error', `La importación se detuvo en la fila ${r.stopped.rowNumber}. Revisa el aviso.`)
-            : toast('success', `Importación lista: ${r.createdCount} creados, ${r.updatedCount} actualizados.`),
+            : toast('success', `Importación lista: ${r.createdCount} creados, ${r.updatedCount} actualizados, ${r.unchangedCount} sin cambios.`),
       },
     );
   }
@@ -107,14 +169,25 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       <button type="button" className="btn btn-ghost" onClick={onClose}>
         Cancelar
       </button>
-      <button type="button" className="btn btn-primary" onClick={runImport} disabled={!data || data.validCount === 0 || confirm.isPending}>
-        {confirm.isPending ? 'Importando…' : data ? `Importar ${formatInt(data.validCount)} productos` : 'Importar'}
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={runImport}
+        disabled={!data || (data.validCount === 0 && !(updateStock && data.stockDiffCount > 0)) || confirm.isPending}
+      >
+        {confirm.isPending
+          ? 'Importando…'
+          : data
+            ? data.createCount === 0
+              ? `Guardar cambios en ${formatInt(data.updateCount)} productos`
+              : `Importar ${formatInt(data.validCount)} productos`
+            : 'Importar'}
       </button>
     </>
   );
 
   return (
-    <Dialog title="Importar productos desde Excel" onClose={onClose} footer={footer}>
+    <Dialog title="Importar productos desde Excel" onClose={onClose} footer={footer} size="full">
       {!result && (
         <>
           <ol className="mb-5 space-y-1 text-sm text-muted">
@@ -123,6 +196,10 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               <a className="inline-flex items-center gap-1 font-semibold text-accent underline underline-offset-2" href="/api/imports/template.xlsx" download>
                 <DownloadIcon size={16} /> plantilla-inventario.xlsx
               </a>
+            </li>
+            <li>
+              <strong className="text-text">o</strong> para <strong className="text-text">cambiar productos que ya existen</strong> (p. ej. el precio bruto de
+              una categoría): filtra el inventario y usa <strong className="text-text">Más acciones › Descargar para editar en Excel</strong>.
             </li>
             <li>
               <strong className="text-text">2.</strong> Súbela aquí. Te mostramos qué pasaría <em>antes</em> de guardar nada.
@@ -155,7 +232,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               className="sr-only"
               tabIndex={-1}
               aria-label="Archivo de Excel"
-              onChange={(e) => choose(e.target.files?.[0])}
+              onChange={(e) => {
+                choose(e.target.files?.[0]);
+                // Así se puede volver a elegir el MISMO archivo después de corregirlo en Excel.
+                e.target.value = '';
+              }}
             />
           </div>
           {fileError && (
@@ -180,11 +261,24 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 </p>
               )}
               <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Esto es lo que pasaría</h3>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Stat label="Se crearán" value={data.createCount} tone="ok" />
-                <Stat label="Se actualizarán" value={data.updateCount} tone="accent" />
+                <Stat label="Cambian" value={data.updateCount} tone="accent" />
+                <Stat label="Sin cambios (no se tocan)" value={data.unchangedCount} tone="accent" />
                 <Stat label="Con errores" value={data.errorCount} tone="danger" />
               </div>
+              {data.changes.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold">Qué cambia en cada producto</h3>
+                  <ChangeList changes={data.changes} truncated={data.changesTruncated} total={data.updateCount} />
+                  {data.changes.some((c) => c.unitsRevalued > 0) && (
+                    <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm">
+                      Cambiar el <strong>precio bruto</strong> corrige el costo de las unidades que ya tienes en stock. Si el proveedor subió su precio para lo
+                      próximo que compres, mejor escríbelo al <strong>recibir el pedido</strong>.
+                    </p>
+                  )}
+                </div>
+              )}
               {(data.newBrands.length > 0 || data.newLocations.length > 0) && (
                 <p className="text-sm text-muted">
                   También se crearán:{' '}
@@ -208,7 +302,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
               )}
-              {data.updateCount > 0 && (
+              {data.updateCount + data.unchangedCount > 0 && (
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 text-sm">
                   <input
                     type="checkbox"
@@ -217,8 +311,9 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setUpdateStock(e.target.checked)}
                   />
                   <span>
-                    <strong>Actualizar también el stock</strong> de los {data.updateCount} productos que ya existen.
-                    <span className="block text-muted">Si no lo marcas, su stock no cambia (solo se actualizan sus datos y precios).</span>
+                    <strong>Actualizar también el stock</strong> con la columna CANTIDAD ({formatInt(data.stockDiffCount)}{' '}
+                    {data.stockDiffCount === 1 ? 'producto la tiene distinta' : 'productos la tienen distinta'} de su stock).
+                    <span className="block text-muted">Si no lo marcas, el stock no cambia (solo se actualizan sus datos y precios).</span>
                   </span>
                 </label>
               )}

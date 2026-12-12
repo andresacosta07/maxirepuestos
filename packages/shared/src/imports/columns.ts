@@ -100,6 +100,13 @@ const KEY_BY_HEADER = new Map<string, ImportColumnKey>(
   IMPORT_COLUMNS.flatMap((c) => [c.header, ...(c.aliases ?? [])].map((h) => [normalizeHeader(h), c.key] as const)),
 );
 
+/**
+ * Columnas SOLO INFORMATIVAS del Excel para editar (2026-12-12): se descargan para mirar y al subir se ignoran sin avisar (el
+ * sistema las calcula).
+ */
+export const IMPORT_INFO_HEADERS = ['PRECIO DE VENTA ACTUAL'] as const;
+const INFO_KEYS = new Set<string>(IMPORT_INFO_HEADERS.map(normalizeHeader));
+
 /** Which template column a header cell belongs to (undefined = not a template column). */
 export function matchImportHeader(value: string): ImportColumnKey | undefined {
   return KEY_BY_HEADER.get(normalizeHeader(value));
@@ -122,8 +129,9 @@ export function mapHeaders(headers: ReadonlyArray<{ column: number; text: string
 
   for (const { column, text } of headers) {
     const key = matchImportHeader(text);
-    if (!key) ignored.push(text);
-    else if (seen.has(key)) duplicated.push(importHeader(key));
+    if (!key) {
+      if (!INFO_KEYS.has(normalizeHeader(text))) ignored.push(text);
+    } else if (seen.has(key)) duplicated.push(importHeader(key));
     else {
       seen.add(key);
       byColumn.set(column, key);

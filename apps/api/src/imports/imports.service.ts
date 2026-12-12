@@ -5,8 +5,14 @@ import {
   toUpper,
   normalizeKey,
   parseImportRow,
+  productChanges,
+  productDetail,
+  productName,
+  type EditableSnapshot,
+  type FieldChange,
   type ImportRow,
   type ProductCreateInput,
+  type ProductFilter,
   type ProductUpdateInput,
   type RawRow,
 } from '@maxi/shared';
@@ -19,22 +25,30 @@ import { ProductsService } from '../inventory/products.service';
 import { StockService } from '../inventory/stock.service';
 import { PricingService } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { buildErrorReport, buildTemplate, readImportFile, type RowIssue } from './xlsx-io';
+import { buildErrorReport, buildTemplate, readImportFile, type EditRow, type RowIssue } from './xlsx-io';
 
 const MAX_LISTED = 100;
 const SAMPLE_SIZE = 15;
+/** Cuántos productos con cambios se muestran en la vista previa (el resto se cuenta). */
+const MAX_CHANGES_LISTED = 300;
+/** Campos que mueven el precio de venta. */
+const PRICE_FIELDS = new Set(['costGross', 'marginPct', 'supplier']);
 const IMPORT_REASON = 'Importación';
 
 interface PlannedRow {
   rowNumber: number;
   cells: RawRow;
-  action: 'CREATE' | 'UPDATE';
+  /** UNCHANGED = la fila es igual a lo que el producto ya tiene: no se guarda (2026-12-12). */
+  action: 'CREATE' | 'UPDATE' | 'UNCHANGED';
   row: ImportRow;
   categoryId: string;
   positionId?: string;
   sideId?: string;
   productId?: string;
   salePrice: number;
+  /** Producto existente: lo que cambia, campo por campo, y cómo estaba. */
+  changes: FieldChange[];
+  existing?: { sku: string; name: string; detail: string; salePrice: number; stockOnHand: number };
 }
 
 interface NamedItem {
@@ -80,6 +94,71 @@ function supplierRowsOf(rows: ReadonlyArray<{ rowNumber: number; cells: Paramete
   return byPart;
 }
 
+interface CatalogNames {
+  category: Map<string, string>;
+  brand: Map<string, string>;
+  supplier: Map<string, string>;
+  position: Map<string, string>;
+  side: Map<string, string>;
+}
+
+interface ExistingProduct {
+  brandId: string;
+  supplierId: string | null;
+  manufacturerRef: string;
+  applicationText: string;
+  positionId: string | null;
+  sideId: string | null;
+  stockMin: number;
+  targetStock: number;
+  barcode: string | null;
+  costGross: number | null;
+  marginPct: number | null;
+  fiscalBook: boolean;
+  locations: Array<{ location: { code: string } }>;
+}
+
+/** Lo que el producto tiene hoy, en los mismos términos que el Excel. */
+function snapshotOf(p: ExistingProduct, names: CatalogNames): EditableSnapshot {
+  return {
+    supplier: p.supplierId ? (names.supplier.get(p.supplierId) ?? null) : null,
+    brand: names.brand.get(p.brandId) ?? '',
+    ref: p.manufacturerRef,
+    application: p.applicationText,
+    position: p.positionId ? (names.position.get(p.positionId) ?? null) : null,
+    side: p.sideId ? (names.side.get(p.sideId) ?? null) : null,
+    locations: p.locations.map((l) => l.location.code),
+    stockMin: p.stockMin,
+    targetStock: p.targetStock,
+    barcode: p.barcode,
+    costGross: p.costGross,
+    marginPct: p.marginPct,
+    fiscalBook: p.fiscalBook,
+  };
+}
+
+/**
+ * Lo que la fila escribe. Una celda vacía NO cambia el campo (proveedor, posición, lado, ubicaciones, mínimo, objetivo, código de
+ * barras, libro fiscal), salvo UTILIDAD %: vacía = el producto sigue la utilidad de la configuración.
+ */
+function rowSnapshot(row: ImportRow, ids: { positionId?: string; sideId?: string }, names: CatalogNames): Partial<EditableSnapshot> {
+  return {
+    brand: toUpper(row.brand),
+    ref: toUpper(row.ref),
+    application: toUpper(row.application),
+    costGross: row.costGross,
+    marginPct: row.marginPct ?? null,
+    ...(row.supplier && { supplier: row.supplier }),
+    ...(ids.positionId && { position: names.position.get(ids.positionId) ?? null }),
+    ...(ids.sideId && { side: names.side.get(ids.sideId) ?? null }),
+    ...(row.locations.length > 0 && { locations: row.locations.map(toUpper) }),
+    ...(row.stockMin !== undefined && { stockMin: row.stockMin }),
+    ...(row.targetStock !== undefined && { targetStock: row.targetStock }),
+    ...(row.barcode && { barcode: row.barcode }),
+    ...(row.fiscalBook !== undefined && { fiscalBook: row.fiscalBook }),
+  };
+}
+
 function messageOf(error: HttpException): string {
   const response = error.getResponse();
   if (typeof response === 'string') return response;
@@ -102,6 +181,39 @@ export class ImportsService {
   ) {}
 
   async template(): Promise<Buffer> {
+    return buildTemplate(await this.templateLists());
+  }
+
+  /**
+   * El Excel PARA EDITAR (2026-12-12, decisión del usuario): la plantilla llena con los productos del filtro (los mismos filtros
+   * del inventario), lista para cambiar lo que se quiera y volver a subir. El SKU identifica cada producto.
+   */
+  async editFile(filter: ProductFilter): Promise<Buffer> {
+    const products = await this.products.listAll(filter);
+    const rows: EditRow[] = products.map((p) => ({
+      sku: p.sku,
+      category: p.category.name,
+      supplier: p.supplier?.name ?? null,
+      brand: p.brand.name,
+      ref: p.manufacturerRef,
+      application: p.applicationText,
+      position: p.position?.name ?? null,
+      side: p.side?.name ?? null,
+      locations: p.locations.map((l) => l.code).join(', '),
+      quantity: p.stockOnHand,
+      stockMin: p.stockMin,
+      targetStock: p.targetStock,
+      barcode: p.barcode,
+      costGross: p.costGross,
+      // Vacía = sigue la utilidad de la configuración; con valor = la utilidad propia (si se borra, deja de tenerla).
+      marginPct: p.ownMarginPct,
+      fiscalBook: p.fiscalBook ? 'SI' : 'NO',
+      salePrice: p.salePrice,
+    }));
+    return buildTemplate(await this.templateLists(), rows);
+  }
+
+  private async templateLists() {
     const active = { where: { isActive: true }, orderBy: { name: 'asc' }, select: { name: true } } as const;
     const [categories, positions, sides] = await Promise.all([
       this.prisma.category.findMany(active),
@@ -109,17 +221,25 @@ export class ImportsService {
       this.prisma.side.findMany(active),
     ]);
     const names = (rows: { name: string }[]) => rows.map((r) => r.name);
-    return buildTemplate({ categories: names(categories), positions: names(positions), sides: names(sides) });
+    return { categories: names(categories), positions: names(positions), sides: names(sides) };
   }
 
   /** Validates the whole file and says what would happen. Nothing is saved. */
   async preview(file: unknown) {
     const plan = await this.buildPlan(file);
+    const updates = plan.planned.filter((p) => p.action === 'UPDATE');
+    const existing = plan.planned.filter((p) => p.existing);
     return {
       totalRows: plan.totalRows,
-      validCount: plan.planned.length,
+      validCount: plan.planned.filter((p) => p.action !== 'UNCHANGED').length,
       createCount: plan.planned.filter((p) => p.action === 'CREATE').length,
-      updateCount: plan.planned.filter((p) => p.action === 'UPDATE').length,
+      updateCount: updates.length,
+      /** Productos existentes cuya fila es igual a lo que ya tienen: no se tocan. */
+      unchangedCount: plan.planned.filter((p) => p.action === 'UNCHANGED').length,
+      /** Productos existentes cuya CANTIDAD es distinta de su stock (solo cambia si se marca «actualizar stock»). */
+      stockDiffCount: existing.filter((p) => p.row.quantity !== p.existing?.stockOnHand).length,
+      changes: updates.slice(0, MAX_CHANGES_LISTED).map((p) => this.changeOf(p)),
+      changesTruncated: updates.length > MAX_CHANGES_LISTED,
       errorCount: plan.issues.length,
       newBrands: plan.newBrands,
 
@@ -143,6 +263,22 @@ export class ImportsService {
     };
   }
 
+  /** Un producto que cambia, para la vista previa: qué cambia y, si toca el precio, el precio de venta nuevo. */
+  private changeOf(p: PlannedRow) {
+    const current = p.existing as NonNullable<PlannedRow['existing']>;
+    const touchesPrice = p.changes.some((c) => PRICE_FIELDS.has(c.field));
+    return {
+      row: p.rowNumber,
+      sku: current.sku,
+      name: current.name,
+      detail: current.detail,
+      changes: p.changes.map(({ label, before, after }) => ({ label, before, after })),
+      salePrice: touchesPrice ? { before: current.salePrice, after: p.salePrice } : null,
+      // Corregir el precio bruto recalcula el costo de las unidades que ya están en stock (sus lotes).
+      unitsRevalued: p.changes.some((c) => c.field === 'costGross') ? current.stockOnHand : 0,
+    };
+  }
+
   /** The rows that would not be imported, as an Excel the user can fix and upload again. */
   async errorsReport(file: unknown): Promise<Buffer> {
     const plan = await this.buildPlan(file);
@@ -158,6 +294,7 @@ export class ImportsService {
     const issues = [...plan.issues];
     let created = 0;
     let updated = 0;
+    let unchanged = 0;
     let stockAdjusted = 0;
     // Cada fila se guarda por separado. Un error INESPERADO (no un problema de la fila; p. ej. la base ocupada) detiene la
     // importación en orden en vez de dejarla a medias con un error genérico (B-15): lo guardado se queda, se escribe la
@@ -171,8 +308,11 @@ export class ImportsService {
           created++;
         } else {
           const productId = item.productId as string;
-          await this.products.update(productId, this.toUpdateInput(item, ids), ip);
-          updated++;
+          // Solo se guarda lo que cambió: una fila igual a lo que hay no escribe nada (ni historial ni auditoría).
+          if (item.action === 'UPDATE') {
+            await this.products.update(productId, this.toUpdateInput(item, ids), ip);
+            updated++;
+          } else unchanged++;
           if (options.updateStock && (await this.stock.setStockTo(productId, item.row.quantity, IMPORT_REASON, ip))) stockAdjusted++;
         }
       } catch (error) {
@@ -198,6 +338,7 @@ export class ImportsService {
         totalRows: plan.totalRows,
         created,
         updated,
+        unchanged,
         stockAdjusted,
         errors: issues.length,
         updateStock: options.updateStock,
@@ -209,6 +350,7 @@ export class ImportsService {
       totalRows: plan.totalRows,
       createdCount: created,
       updatedCount: updated,
+      unchangedCount: unchanged,
       stockAdjustedCount: stockAdjusted,
       errorCount: issues.length,
       newBrands: plan.newBrands,
@@ -232,12 +374,35 @@ export class ImportsService {
     const sheet = await readImportFile(file, { generalMargin: general?.marginPct ?? undefined });
     const [categories, brands, suppliers, positions, sides, locations, products, rules] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, nameKey: true, isActive: true, requiresPosition: true, requiresSide: true } }),
-      this.prisma.brand.findMany({ select: { id: true, nameKey: true, isActive: true } }),
+      this.prisma.brand.findMany({ select: { id: true, name: true, nameKey: true, isActive: true } }),
       this.prisma.supplier.findMany({ select: { id: true, name: true, nameKey: true, isActive: true } }),
-      this.prisma.position.findMany({ select: { id: true, nameKey: true, isActive: true } }),
-      this.prisma.side.findMany({ select: { id: true, nameKey: true, isActive: true } }),
+      this.prisma.position.findMany({ select: { id: true, name: true, nameKey: true, isActive: true } }),
+      this.prisma.side.findMany({ select: { id: true, name: true, nameKey: true, isActive: true } }),
       this.prisma.location.findMany({ select: { codeKey: true } }),
-      this.prisma.product.findMany({ select: { id: true, sku: true, categoryId: true, brandId: true, supplierId: true, refKey: true, barcode: true } }),
+      this.prisma.product.findMany({
+        select: {
+          id: true,
+          sku: true,
+          categoryId: true,
+          brandId: true,
+          supplierId: true,
+          refKey: true,
+          barcode: true,
+          manufacturerRef: true,
+          applicationText: true,
+          positionId: true,
+          sideId: true,
+          stockMin: true,
+          targetStock: true,
+          costGross: true,
+          marginPct: true,
+          fiscalBook: true,
+          salePrice: true,
+          stockOnHand: true,
+          // Sin orderBy aquí: Prisma 6 entra en pánico con muchos productos («no entry found for key»); el orden no importa.
+          locations: { select: { location: { select: { code: true } } } },
+        },
+      }),
       this.pricing.loadRuleSet(this.prisma),
     ]);
 
@@ -254,6 +419,13 @@ export class ImportsService {
     // Regla del usuario (2026-11-29): un repuesto SIN proveedor no puede repetir categoría + marca + referencia de ningún otro
     // producto, tenga o no proveedor. Para eso se agrupan los productos y las filas del archivo por «repuesto».
     const supplierName = new Map(suppliers.map((s) => [s.id, s.name]));
+    const names = {
+      category: new Map(categories.map((c) => [c.id, c.name])),
+      brand: new Map(brands.map((b) => [b.id, b.name])),
+      supplier: supplierName,
+      position: new Map(positions.map((p) => [p.id, p.name])),
+      side: new Map(sides.map((s) => [s.id, s.name])),
+    };
     const productsByPart = new Map<string, typeof products>();
     for (const p of products) {
       const key = `${p.categoryId}|${p.brandId}|${p.refKey}`;
@@ -358,7 +530,8 @@ export class ImportsService {
         else seenBarcode.set(row.barcode, rowNumber);
       }
 
-      const salePrice = this.checkPrice(row, category.id, supplier?.id ?? null, rules, problems);
+      // Un producto existente sin PROVEEDOR en la fila conserva el suyo (y su descuento).
+      const salePrice = this.checkPrice(row, category.id, supplier?.id ?? existing?.supplierId ?? null, rules, problems);
       if (problems.length > 0) {
         fail(problems);
         continue;
@@ -367,16 +540,32 @@ export class ImportsService {
       if (!brand) newBrands.set(brandKey, row.brand);
       for (const code of row.locations) if (!locationKeys.has(normalizeKey(code))) newLocations.set(normalizeKey(code), code);
 
+      const changes = existing ? productChanges(snapshotOf(existing, names), rowSnapshot(row, { positionId, sideId }, names)) : [];
       planned.push({
         rowNumber,
         cells,
-        action: existing ? 'UPDATE' : 'CREATE',
+        action: !existing ? 'CREATE' : changes.length > 0 ? 'UPDATE' : 'UNCHANGED',
         row,
         categoryId: category.id,
         positionId,
         sideId,
         productId: existing?.id,
         salePrice,
+        changes,
+        ...(existing && {
+          existing: {
+            sku: existing.sku,
+            name: productName({ category: category.name, application: existing.applicationText }),
+            detail: productDetail({
+              brand: names.brand.get(existing.brandId) ?? '',
+              ref: existing.manufacturerRef,
+              position: existing.positionId ? names.position.get(existing.positionId) : undefined,
+              side: existing.sideId ? names.side.get(existing.sideId) : undefined,
+            }),
+            salePrice: existing.salePrice,
+            stockOnHand: existing.stockOnHand,
+          },
+        }),
       });
     }
 
@@ -464,25 +653,28 @@ export class ImportsService {
     };
   }
 
+  /**
+   * Solo los campos que cambiaron (2026-12-12): lo que no cambió no se envía, así no se revalida ni se reescribe. La categoría, el
+   * stock y el estado (activo/desactivado) nunca cambian desde el Excel.
+   */
   private toUpdateInput(item: PlannedRow, ids: Awaited<ReturnType<ImportsService['ensureCatalogs']>>): ProductUpdateInput {
     const { row } = item;
+    const changed = new Set(item.changes.map((c) => c.field));
     return {
-      brandId: ids.brand.get(normalizeKey(row.brand)) as string,
-      ...(row.supplier && { supplierId: ids.supplier.get(normalizeKey(row.supplier)) as string }),
-      manufacturerRef: toUpper(row.ref),
-      applicationText: toUpper(row.application),
-      ...(item.positionId && { positionId: item.positionId }),
-      ...(item.sideId && { sideId: item.sideId }),
-      ...(row.barcode && { barcode: row.barcode }),
-      ...(row.locations.length > 0 && { locationIds: row.locations.map((code) => ids.location.get(normalizeKey(code)) as string) }),
-      costGross: row.costGross,
-      // An empty UTILIDAD cell makes the product follow its category / the general margin again.
-      marginPct: row.marginPct ?? null,
-      ...(row.stockMin !== undefined && { stockMin: row.stockMin }),
-      ...(row.targetStock !== undefined && { targetStock: row.targetStock }),
-      // Blank LIBRO FISCAL keeps what the product already had (it may have been marked by hand).
-      ...(row.fiscalBook !== undefined && { fiscalBook: row.fiscalBook }),
-      isActive: true,
+      ...(changed.has('brand') && { brandId: ids.brand.get(normalizeKey(row.brand)) as string }),
+      ...(changed.has('supplier') && row.supplier && { supplierId: ids.supplier.get(normalizeKey(row.supplier)) as string }),
+      ...(changed.has('ref') && { manufacturerRef: toUpper(row.ref) }),
+      ...(changed.has('application') && { applicationText: toUpper(row.application) }),
+      ...(changed.has('position') && item.positionId && { positionId: item.positionId }),
+      ...(changed.has('side') && item.sideId && { sideId: item.sideId }),
+      ...(changed.has('barcode') && row.barcode && { barcode: row.barcode }),
+      ...(changed.has('locations') && { locationIds: row.locations.map((code) => ids.location.get(normalizeKey(code)) as string) }),
+      ...(changed.has('costGross') && { costGross: row.costGross }),
+      // Una UTILIDAD % vacía hace que el producto vuelva a seguir la de su categoría o la general.
+      ...(changed.has('marginPct') && { marginPct: row.marginPct ?? null }),
+      ...(changed.has('stockMin') && row.stockMin !== undefined && { stockMin: row.stockMin }),
+      ...(changed.has('targetStock') && row.targetStock !== undefined && { targetStock: row.targetStock }),
+      ...(changed.has('fiscalBook') && row.fiscalBook !== undefined && { fiscalBook: row.fiscalBook }),
     };
   }
 }

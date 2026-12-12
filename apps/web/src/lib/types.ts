@@ -109,11 +109,31 @@ export interface ImportIssue {
   messages: string[];
 }
 
+/** Un producto existente que cambia con el Excel: campo por campo (2026-12-12). */
+export interface ImportChange {
+  row: number;
+  sku: string;
+  name: string;
+  detail: string;
+  changes: Array<{ label: string; before: string; after: string }>;
+  /** Solo si cambia algo que mueve el precio (precio bruto, utilidad, proveedor). */
+  salePrice: { before: number; after: number } | null;
+  /** Unidades en stock cuyo costo se corrige (cambió el precio bruto). */
+  unitsRevalued: number;
+}
+
 export interface ImportPreview {
   totalRows: number;
+  /** Filas que se guardarán (nuevas + con cambios). */
   validCount: number;
   createCount: number;
   updateCount: number;
+  /** Productos existentes iguales a su fila: no se tocan. */
+  unchangedCount: number;
+  /** Productos existentes con CANTIDAD distinta de su stock. */
+  stockDiffCount: number;
+  changes: ImportChange[];
+  changesTruncated: boolean;
   errorCount: number;
   newBrands: string[];
   newLocations: string[];
@@ -130,6 +150,7 @@ export interface ImportResult {
   totalRows: number;
   createdCount: number;
   updatedCount: number;
+  unchangedCount: number;
   stockAdjustedCount: number;
   errorCount: number;
   errors: ImportIssue[];

@@ -16,6 +16,7 @@ interface Preview {
 interface Result {
   createdCount: number;
   updatedCount: number;
+  unchangedCount: number;
   errorCount: number;
   stockAdjustedCount: number;
   stopped: { rowNumber: number; reason: string } | null;
@@ -103,7 +104,12 @@ describe('importación de Excel', () => {
 
     const again = await app.upload<Result>('/imports/confirm', file);
     assert.equal(again.body.stopped, null);
-    assert.deepEqual([again.body.createdCount, again.body.updatedCount], [2, 1], 'crea las que faltaban y solo actualiza la que ya estaba');
+    // La que ya estaba es igual a la del archivo: no se toca (2026-12-12: solo se guarda lo que cambió).
+    assert.deepEqual(
+      [again.body.createdCount, again.body.updatedCount, again.body.unchangedCount],
+      [2, 0, 1],
+      'crea las que faltaban y no reescribe la que ya estaba',
+    );
     assert.equal(await app.prisma.product.count({ where: { refKey: { in: ['stop-1', 'stop-2', 'stop-3'] } } }), 3);
   });
 
